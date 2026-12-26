@@ -1217,13 +1217,14 @@ function exportToExcel() {
   // ═══════════════════════════════════════════════
   // 1. حساب الإجماليات (مطابقة للأعمدة الجديدة)
   // ═══════════════════════════════════════════════
-  const totals = tableData.reduce((acc, r) => {
+   const totals = tableData.reduce((acc, r) => {
     acc.workingDays   += r.workingDays   || 0;
     acc.baseSalary    += r.baseSalary    || 0;
     acc.mgmtSalary    += r.managementSalary || 0;
     acc.dailyRate     += r.dailyRate     || 0;
     acc.execComm      += r.execComm      || 0;
     acc.upSellComm    += r.upSellComm    || 0;
+    acc.wsComm        += r.wsComm        || 0;   // ✅ جديد
     acc.salesComm     += r.salesComm     || 0;
     acc.total         += r.total         || 0;
     acc.cuts          += r.cuts          || 0;
@@ -1232,11 +1233,11 @@ function exportToExcel() {
     return acc;
   }, {
     workingDays: 0, baseSalary: 0, mgmtSalary: 0, dailyRate: 0,
-    execComm: 0, upSellComm: 0, salesComm: 0, total: 0,
+    execComm: 0, upSellComm: 0, wsComm: 0, salesComm: 0, total: 0,
     cuts: 0, downPayment: 0, net: 0
   });
   
-  const TOTAL_COLS = 16;
+  const TOTAL_COLS = 17;
   
   // ═══════════════════════════════════════════════
   // 2. بناء HTML Excel
@@ -1264,7 +1265,7 @@ function exportToExcel() {
   html += '<table border="1">';
   html += `<tr><td colspan="${TOTAL_COLS}" class="title">💰 Salary Report - ${monthAr} / ${year}</td></tr>`;
   html += `<tr><td colspan="${TOTAL_COLS}" class="subtitle">🏢 Center: ${escHtml(currentUser?.centerName || '')} &nbsp;|&nbsp; 👤 User: ${escHtml(currentUser?.name || '')} &nbsp;|&nbsp; 📊 Total Employees: ${tableData.length}</td></tr>`;
-  html += `<tr><td colspan="${TOTAL_COLS}" class="info-summary">💵 Total Net Salary: ${Math.round(totals.net).toLocaleString()} EGP &nbsp;|&nbsp; 💰 Total Commissions: ${Math.round(totals.execComm + totals.upSellComm + totals.salesComm).toLocaleString()} EGP &nbsp;|&nbsp; 📅 Period: ${monthAr} / ${year}</td></tr>`;
+    html += `<tr><td colspan="${TOTAL_COLS}" class="info-summary">💵 Total Net Salary: ${Math.round(totals.net).toLocaleString()} EGP &nbsp;|&nbsp; 💰 Total Commissions: ${Math.round(totals.execComm + totals.upSellComm + totals.wsComm + totals.salesComm).toLocaleString()} EGP &nbsp;|&nbsp; 📅 Period: ${monthAr} / ${year}</td></tr>`;
   html += '</table>';
   html += '<br>';
   
@@ -1272,10 +1273,10 @@ function exportToExcel() {
   // 4. الجدول الرئيسي
   // ═══════════════════════════════════════════════
   html += '<table border="1"><thead><tr>';
-  const headers = [
+   const headers = [
     '#', 'الرقم', 'الاسم', 'الدور',
     'أيام العمل', 'الراتب/اليومية', 'راتب الإدارة', 'إجمالي اليوميات',
-    'عمولة تنفيذ', 'عمولة UpSell', 'عمولة سيلز',
+    'عمولة تنفيذ', 'عمولة UpSell', 'عمولة Water Sports', 'عمولة سيلز',   // ✅ جديد
     'الإجمالي', 'الخصم', 'السلف', 'الصافي', 'تفاصيل'
   ];
   headers.forEach(h => {
@@ -1298,6 +1299,7 @@ function exportToExcel() {
     html += `<td class="salary-cell">${emp.dailyRate > 0 ? Math.round(emp.dailyRate).toLocaleString() : '—'}</td>`;
     html += `<td class="commission-cell">${emp.execComm > 0 ? Math.round(emp.execComm).toLocaleString() : '—'}</td>`;
     html += `<td class="commission-cell">${emp.upSellComm > 0 ? Math.round(emp.upSellComm).toLocaleString() : '—'}</td>`;
+    html += `<td class="commission-cell">${emp.wsComm > 0 ? Math.round(emp.wsComm).toLocaleString() : '—'}</td>`;   // ✅ جديد
     html += `<td class="commission-cell">${emp.salesComm > 0 ? Math.round(emp.salesComm).toLocaleString() : '—'}</td>`;
     html += `<td style="font-weight:bold;">${emp.total > 0 ? Math.round(emp.total).toLocaleString() : '—'}</td>`;
     html += `<td class="deduction-cell">${emp.cuts > 0 ? Math.round(emp.cuts).toLocaleString() : '—'}</td>`;
@@ -1319,6 +1321,7 @@ function exportToExcel() {
   html += `<td>${totals.dailyRate > 0 ? Math.round(totals.dailyRate).toLocaleString() : '—'}</td>`;
   html += `<td>${totals.execComm > 0 ? Math.round(totals.execComm).toLocaleString() : '—'}</td>`;
   html += `<td>${totals.upSellComm > 0 ? Math.round(totals.upSellComm).toLocaleString() : '—'}</td>`;
+  html += `<td>${totals.wsComm > 0 ? Math.round(totals.wsComm).toLocaleString() : '—'}</td>`;   // ✅ جديد
   html += `<td>${totals.salesComm > 0 ? Math.round(totals.salesComm).toLocaleString() : '—'}</td>`;
   html += `<td>${totals.total > 0 ? Math.round(totals.total).toLocaleString() : '—'}</td>`;
   html += `<td>${totals.cuts > 0 ? Math.round(totals.cuts).toLocaleString() : '—'}</td>`;
