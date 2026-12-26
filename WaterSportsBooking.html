@@ -10,7 +10,7 @@
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
   <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=yes">
-  <title>حجز الألعاب المائية</title>
+  <title>🌊 Dive System | حجز الألعاب المائية</title>
   <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;900&display=swap" rel="stylesheet">
   <script src="ui.js"></script>
   <script src="config.js"></script>
@@ -308,12 +308,12 @@ async function loadTrips() {
     const r = await callGAS('getTripDefinitions', { centerName: CENTER_NAME });
     if (!r.success || !r.data) return;
     // فلترة: Water Sports فقط (التي لها HasCommission)
-    const wsTrips = r.data.filter(t => {
-      try {
-        const hc = JSON.parse(t.HasCommission || '{}');
-        return Object.values(hc).some(v => v === true);
-      } catch(e) { return false; }
-    });
+   const wsTrips = r.data.filter(t => {
+  // ✅ بدلاً من HasCommission — استخدم Category (لأنها موجودة في getTripDefinitions)
+  if (t.Category === 'Water Sports') return true;
+  // أو — إذا أردت HasCommission — نطلب getTripDefinition لكل رحلة (بطيء!)
+  return false;
+});
     TRIPS = wsTrips;
     const sel = document.getElementById('f_trip');
     sel.innerHTML = '<option value="">— اختر —</option>' +
