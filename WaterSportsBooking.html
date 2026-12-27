@@ -389,31 +389,34 @@ function renderTimeline(invoices, adults, children, infants) {
     return;
   }
 
-  // بناء Grid: 140px للاسم + 24 ساعة × 60px
+  const START_HOUR = 8;
+  const END_HOUR = 19; // يعرض 8:00 حتى 18:00 (12 ساعة)
+
   let html = '<div class="timeline-grid">';
 
-  // ✅ 8:00 → 19:00 (12 ساعة)
-  const START_HOUR = 8;
-  const END_HOUR = 19;
-  const HOURS_COUNT = END_HOUR - START_HOUR; // 11 ساعة (8,9,...,18)
-
+  // Header: اسم اللنش + الساعات (8 → 18)
   html += '<div class="timeline-header-cell" style="background:#0f1f3d">اللنش / الساعة</div>';
   for (let h = START_HOUR; h < END_HOUR; h++) {
     html += `<div class="timeline-header-cell">${String(h).padStart(2, '0')}:00</div>`;
   }
 
+  // لكل لنش
   for (const boat of BOATS) {
+    // Label
     html += `<div class="timeline-boat-label">
       <div class="boat-name">${boat.name}</div>
       <div class="boat-type">${boat.type} • ${boat.capacity} فرد</div>
     </div>`;
 
+    // الساعات (8 → 18)
     for (let h = START_HOUR; h < END_HOUR; h++) {
       const slot = getSlotStatus(boat, h, invoices, totalPax);
+      const cellClass = slot.status;
+      const slotLabel = slot.label || '';
       const isSelectable = slot.status !== 'busy';
       const onclick = isSelectable ? `onclick="selectSlot('${boat.boatId}', ${h})"` : '';
-      html += `<div class="timeline-cell ${slot.status}" ${onclick}>
-        ${slot.label ? `<div class="slot-label">${slot.label}</div>` : ''}
+      html += `<div class="timeline-cell ${cellClass}" ${onclick}>
+        ${slotLabel ? `<div class="slot-label">${slotLabel}</div>` : ''}
       </div>`;
     }
   }
