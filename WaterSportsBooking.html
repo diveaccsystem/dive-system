@@ -427,50 +427,44 @@ function renderTimeline(invoices, adults, children, infants) {
 // GET SLOT STATUS
 // ═══════════════════════════════════════════════════════════════════
 function getSlotStatus(boat, hour, invoices, requestedPax) {
-  const hourStart = hour * 60; // دقيقة
+  const hourStart = hour * 60;
   const hourEnd = (hour + 1) * 60;
 
-  // 1. حساب عدد الأفراد المحجوزين في هذه الساعة
   let bookedPax = 0;
   let hasBooking = false;
 
   for (const inv of invoices) {
-    // هل الفاتورة تستخدم هذا اللنش؟
     const boatsUsed = inv.boatsUsed || [];
     const boatUsed = boatsUsed.find(b => b.boatId === boat.boatId);
     if (!boatUsed) continue;
 
-    // هل الوقت يقع في هذه الساعة؟
     const invTime = timeToMinutes(inv.time || '00:00');
-    // افتراض: الرحلة تستغرق 60 دقيقة (قابلة للتعديل حسب نوع الرحلة)
     const duration = getTripDuration(inv.trip);
     const invEnd = invTime + duration;
 
     if (invTime < hourEnd && invEnd > hourStart) {
       hasBooking = true;
-      bookedPax += (parseInt(boatUsed.adults) || 0) + 
-                   (parseInt(boatUsed.children) || 0) + 
-                   (parseInt(boatUsed.infants) || 0);
+      // ✅ الحل: نستخدم inv.adults + inv.children (Pax العامة) — الرضع لا يُحتسبون
+      // (لأن WaterSports_BoatsUsed قد لا يحتويها للفواتير القديمة)
+      // إذا كان boatUsed يحتوي adults/children (للفواتير الجديدة) — نستخدمها
+      const adults = (boatUsed.adults !== undefined && boatUsed.adults !== null)
+        ? parseInt(boatUsed.adults) || 0
+        : (parseInt(inv.adults) || 0);
+      const children = (boatUsed.children !== undefined && boatUsed.children !== null)
+        ? parseInt(boatUsed.children) || 0
+        : (parseInt(inv.children) || 0);
+      bookedPax += adults + children;
     }
   }
 
-  // 2. حساب السعة المتاحة
   const capacity = boat.capacity || 0;
   const available = capacity - bookedPax;
 
-  // 3. تحديد الحالة
-  if (available <= 0) {
-    return { status: 'busy', label: 'مشغول' };
-  }
-  if (available < requestedPax) {
-    return { status: 'warning', label: `متاح ${available}` };
-  }
-  if (available >= capacity / 2) {
-    return { status: 'free', label: `متاح ${available}` };
-  }
+  if (available <= 0) return { status: 'busy', label: 'مشغول' };
+  if (available < requestedPax) return { status: 'warning', label: `متاح ${available}` };
+  if (available >= capacity / 2) return { status: 'free', label: `متاح ${available}` };
   return { status: 'warning', label: `متاح ${available}` };
 }
-
 // ═══════════════════════════════════════════════════════════════════
 // TIME HELPERS
 // ═══════════════════════════════════════════════════════════════════
