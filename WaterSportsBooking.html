@@ -392,29 +392,28 @@ function renderTimeline(invoices, adults, children, infants) {
   // بناء Grid: 140px للاسم + 24 ساعة × 60px
   let html = '<div class="timeline-grid">';
 
-  // Header: اسم اللنش + الساعات
+  // ✅ 8:00 → 19:00 (12 ساعة)
+  const START_HOUR = 8;
+  const END_HOUR = 19;
+  const HOURS_COUNT = END_HOUR - START_HOUR; // 11 ساعة (8,9,...,18)
+
   html += '<div class="timeline-header-cell" style="background:#0f1f3d">اللنش / الساعة</div>';
-  for (let h = 0; h < 24; h++) {
+  for (let h = START_HOUR; h < END_HOUR; h++) {
     html += `<div class="timeline-header-cell">${String(h).padStart(2, '0')}:00</div>`;
   }
 
-  // لكل لنش
   for (const boat of BOATS) {
-    // Label
     html += `<div class="timeline-boat-label">
       <div class="boat-name">${boat.name}</div>
       <div class="boat-type">${boat.type} • ${boat.capacity} فرد</div>
     </div>`;
 
-    // 24 ساعة
-    for (let h = 0; h < 24; h++) {
+    for (let h = START_HOUR; h < END_HOUR; h++) {
       const slot = getSlotStatus(boat, h, invoices, totalPax);
-      const cellClass = slot.status; // 'free' | 'warning' | 'busy'
-      const slotLabel = slot.label || '';
       const isSelectable = slot.status !== 'busy';
       const onclick = isSelectable ? `onclick="selectSlot('${boat.boatId}', ${h})"` : '';
-      html += `<div class="timeline-cell ${cellClass}" ${onclick}>
-        ${slotLabel ? `<div class="slot-label">${slotLabel}</div>` : ''}
+      html += `<div class="timeline-cell ${slot.status}" ${onclick}>
+        ${slot.label ? `<div class="slot-label">${slot.label}</div>` : ''}
       </div>`;
     }
   }
@@ -431,7 +430,6 @@ function getSlotStatus(boat, hour, invoices, requestedPax) {
   const hourEnd = (hour + 1) * 60;
 
   let bookedPax = 0;
-  let hasBooking = false;
 
   for (const inv of invoices) {
     const boatsUsed = inv.boatsUsed || [];
@@ -443,14 +441,11 @@ function getSlotStatus(boat, hour, invoices, requestedPax) {
     const invEnd = invTime + duration;
 
     if (invTime < hourEnd && invEnd > hourStart) {
-      hasBooking = true;
-      // ✅ الحل: نستخدم inv.adults + inv.children (Pax العامة) — الرضع لا يُحتسبون
-      // (لأن WaterSports_BoatsUsed قد لا يحتويها للفواتير القديمة)
-      // إذا كان boatUsed يحتوي adults/children (للفواتير الجديدة) — نستخدمها
-      const adults = (boatUsed.adults !== undefined && boatUsed.adults !== null)
+      // ✅ أولوية: boatUsed.adults/children (للفواتير الجديدة) — ثم inv.adults/children (Pax العامة — الرضع مستبعدون)
+      const adults = (boatUsed.adults !== undefined && boatUsed.adults !== null && boatUsed.adults !== '')
         ? parseInt(boatUsed.adults) || 0
         : (parseInt(inv.adults) || 0);
-      const children = (boatUsed.children !== undefined && boatUsed.children !== null)
+      const children = (boatUsed.children !== undefined && boatUsed.children !== null && boatUsed.children !== '')
         ? parseInt(boatUsed.children) || 0
         : (parseInt(inv.children) || 0);
       bookedPax += adults + children;
