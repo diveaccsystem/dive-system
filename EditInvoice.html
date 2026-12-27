@@ -192,7 +192,25 @@ function goBack() {
     try { window.history.back(); } catch(e2) { location.href = 'AccountantDashboard.html'; }
   }
 }
+// إرفاق بيانات المستخدم والجلسة بأي طلب
+function withCredentials(action, params = {}) {
+  const user = (typeof Session !== 'undefined' && Session.getUser && Session.getUser()) || currentUser;
+  const payload = { ...params, action };
 
+  if (!payload.centerName) {
+    payload.centerName = currentInvoice?.centerName || user?.centerName || '';
+  }
+
+  if (user) {
+    if (!payload.centerId && user.centerId) payload.centerId = user.centerId;
+    if (!payload.userType && user.type) payload.userType = user.type;
+    if (!payload.userBranch) payload.userBranch = user.branchName || user.branchId || '';
+    if (!payload.userId && user.id) payload.userId = user.id;
+    if (!payload.sessionId && user.sessionId) payload.sessionId = user.sessionId;
+  }
+
+  return payload;
+}
 // ============================================================
 // ✅ POST Request باستخدام fetch مع text/plain (يمنع CORS Preflight)
 // ============================================================
@@ -208,7 +226,8 @@ async function postRequest(action, params = {}) {
   
   // ✅ إضافة action كمعامل منفصل (ليس داخل params)
   params.action = action;
-  
+    params = withCredentials(action, params);
+
   console.log('📤 postRequest - action:', action);
   console.log('📤 postRequest - params:', params);
   
@@ -247,7 +266,7 @@ function jsonpRequest(action, params = {}, isPost = false) {
       params.centerName = currentUser.centerName;
     }
     
-    params.action = action;
+    params = withCredentials(action, params);
     params.callback = cbName;
     
     // ✅ زيادة المهلة للـ POST (120 ثانية) والـ GET (60 ثانية)
