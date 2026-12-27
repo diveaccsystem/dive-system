@@ -1546,27 +1546,49 @@ function canCollect(inv){
   return true;
 }
 
-async function openCollectionQuickModal(inv){
-  const voucherNo=inv.VoucherNo||inv.voucherNo;
-  const restRaw=inv.Rest!==undefined?inv.Rest:inv.rest;
-  const restNum=parseFloat(restRaw);
-  const currency=(inv.InvoiceCurrency||inv.invoiceCurrency||'').trim();
-  const activeDate=inv.ActiveDate||inv.activeDate||'';
-  if(!canCollect(inv)){
-    if(isNaN(restNum)||restNum<=0)showToast('لا يوجد مبلغ متبقي على هذه الفاتورة','error');
-    else if((inv.IssueDate||inv.issueDate||'')===todayDDMMMYYYY())showToast('لا يمكن تحصيل فواتير اليوم','error');
+let collRateCache = null;
+
+async function openCollectionQuickModal(inv) {
+  const voucherNo = inv.VoucherNo || inv.voucherNo;
+  const restRaw = inv.Rest !== undefined ? inv.Rest : inv.rest;
+  const restNum = parseFloat(restRaw);
+  const currency = (inv.InvoiceCurrency || inv.invoiceCurrency || '').trim();
+  const activeDate = inv.ActiveDate || inv.activeDate || '';
+
+  if (!canCollect(inv)) {
+    if (isNaN(restNum) || restNum <= 0) showToast('لا يوجد مبلغ متبقي على هذه الفاتورة', 'error');
+    else if ((inv.IssueDate || inv.issueDate || '') === todayDDMMMYYYY()) showToast('لا يمكن تحصيل فواتير اليوم', 'error');
     return;
   }
-  currentActionVoucher=voucherNo;
-  currentRestAmount=restNum;
-  let exchangeRate=null;
-  if(activeDate){try{exchangeRate=await gas('getExchangeRate',{dateStr:activeDate});}catch(e){}}
-  let collectorsOptions='<option value="">-- اختر المحصل --</option>';
-  try{
-    const employees=await gas('getAllEmployees');
-    if(Array.isArray(employees)){collectorsOptions+=employees.map(emp=>`<option value="${escHtml(emp.serial)}|${escHtml(emp.name)}">${escHtml(emp.name)} (${escHtml(emp.position||'موظف')})</option>`).join('');}
-  }catch(e){}
-  const html=`
+
+  currentActionVoucher = voucherNo;
+  currentRestAmount = restNum;
+  collRateCache = null;  // ✅ تصفير الكاش
+
+  // ✅ جلب سعر الصرف مرة واحدة
+  if (activeDate) {
+    try {
+      const user = Session.getUser();
+      collRateCache = await gas('getExchangeRate', {
+        dateStr: activeDate,
+        centerName: user?.centerName || ''
+      });
+      console.log('💱 collRateCache loaded:', collRateCache);
+    } catch(e) { console.warn('⚠️ فشل جلب سعر الصرف:', e); }
+  }
+
+  // ✅ قائمة المحصلين (بعد إضافة getAllEmployees إلى ACTIONS_MAP)
+  let collectorsOptions = '<option value="">-- اختر المحصل --</option>';
+  try {
+    const employees = await gas('getAllEmployees');
+    if (Array.isArray(employees)) {
+      collectorsOptions += employees.map(emp =>
+        `<option value="${escHtml(emp.serial)}|${escHtml(emp.name)}">${escHtml(emp.name)} (${escHtml(emp.position || 'موظف')})</option>`
+      ).join('');
+    }
+  } catch(e) { console.warn('⚠️ فشل جلب الموظفين:', e); }
+
+  const html = `
     <div style="text-align:center;margin-bottom:16px">
       <div style="font-size:36px">💰</div>
       <div style="font-size:24px;font-weight:900;color:var(--navy)">${restNum.toFixed(2)}</div>
@@ -1595,42 +1617,61 @@ async function openCollectionQuickModal(inv){
       <button class="btn btn-success" onclick="submitCollection()">💾 تأكيد التحصيل</button>
       <button class="btn btn-danger" onclick="closeCollectionQuickModal()">إلغاء</button>
     </div>`;
-  document.getElementById('collectionModalBody').innerHTML=html;
-  document.getElementById('collectionModal').dataset.activeDate=activeDate;
-  document.getElementById('collectionModal').dataset.currency=currency;
-  document.getElementById('collectionModal').dataset.exchangeRate=exchangeRate?JSON.stringify(exchangeRate):'null';
+
+  document.getElementById('collectionModalBody').innerHTML = html;
+  document.getElementById('collectionModal').dataset.activeDate = activeDate;
+  document.getElementById('collectionModal').dataset.currency = currency;
+  document.getElementById('collectionModal').dataset.exchangeRate = collRateCache ? JSON.stringify(collRateCache) : 'null';
   document.getElementById('collectionModal').classList.add('open');
 }
 
-let collRateCache=null;
-async function updateCollPreview(){
-  const currency=document.getElementById('collectionModal').dataset.currency||'LE';
-  const activeDate=document.getElementById('collectionModal').dataset.activeDate||'';
-  const cU=parseFloat(document.getElementById('collUSD')?.value)||0;
-  const cE=parseFloat(document.getElementById('collEUR')?.value)||0;
-  const cG=parseFloat(document.getElementById('collGBP')?.value)||0;
-  const cL=parseFloat(document.getElementById('collLE')?.value)||0;
-  const vU=parseFloat(document.getElementById('collVisaUSD')?.value)||0;
-  const vE=parseFloat(document.getElementById('collVisaEUR')?.value)||0;
-  const vG=parseFloat(document.getElementById('collVisaGBP')?.value)||0;
-  const vL=parseFloat(document.getElementById('collVisaLE')?.value)||0;
-  if(!collRateCache&&activeDate){try{collRateCache=await gas('getExchangeRate',{dateStr:activeDate});}catch(e){}}
-  let collected=0;
-  if(collRateCache&&collRateCache.cash){
-    const r=collRateCache;
-    const totalLE=cU*(r.cash.USD||0)+cE*(r.cash.EUR||0)+cG*(r.cash.GBP||0)+cL+vU*(r.visa.USD||0)+vE*(r.visa.EUR||0)+vG*(r.visa.GBP||0)+vL*(r.visa.LE||0.975);
-    if(currency==='$')collected=R2(totalLE/(r.cash.USD||1));
-    else if(currency==='€')collected=R2(totalLE/(r.cash.EUR||1));
-    else if(currency==='£')collected=R2(totalLE/(r.cash.GBP||1));
-    else collected=R2(totalLE);
-  }else{collected=R2(cU+cE+cG+cL+vU+vE+vG+vL);}
-  const totalEl=document.getElementById('collTotalDisplay');
-  if(totalEl)totalEl.textContent=collected.toFixed(2);
-  const newRest=Math.max(0,R2(currentRestAmount-collected));
-  const restEl=document.getElementById('newRestPreview');
-  if(restEl)restEl.value=newRest.toFixed(2);
-}
+  function updateCollPreview() {
+  const modal = document.getElementById('collectionModal');
+  const currency = modal.dataset.currency || 'LE';
+  const r = collRateCache;
 
+  const cU = parseFloat(document.getElementById('collUSD')?.value) || 0;
+  const cE = parseFloat(document.getElementById('collEUR')?.value) || 0;
+  const cG = parseFloat(document.getElementById('collGBP')?.value) || 0;
+  const cL = parseFloat(document.getElementById('collLE')?.value)  || 0;
+  const vU = parseFloat(document.getElementById('collVisaUSD')?.value) || 0;
+  const vE = parseFloat(document.getElementById('collVisaEUR')?.value) || 0;
+  const vG = parseFloat(document.getElementById('collVisaGBP')?.value) || 0;
+  const vL = parseFloat(document.getElementById('collVisaLE')?.value)  || 0;
+
+  let collected = 0;
+
+  const hasValidRate = r && r.cash && (r.cash.USD > 0);
+
+  if (hasValidRate) {
+    const totalLE =
+      cU * (r.cash.USD || 0) +
+      cE * (r.cash.EUR || 0) +
+      cG * (r.cash.GBP || 0) +
+      cL +
+      vU * (r.visa.USD || 0) +
+      vE * (r.visa.EUR || 0) +
+      vG * (r.visa.GBP || 0) +
+      vL * (r.visa.LE  || 0.975);
+
+    const cur = (currency || '').trim().toUpperCase();
+    if (cur === '$' || cur === 'USD')      collected = totalLE / r.cash.USD;
+    else if (cur === '€' || cur === 'EUR') collected = totalLE / r.cash.EUR;
+    else if (cur === '£' || cur === 'GBP') collected = totalLE / r.cash.GBP;
+    else                                   collected = totalLE;
+
+    collected = Math.round((collected + Number.EPSILON) * 100) / 100;
+  } else {
+    console.warn('⚠️ updateCollPreview: لا يوجد سعر صرف');
+  }
+
+  const totalEl = document.getElementById('collTotalDisplay');
+  if (totalEl) totalEl.textContent = collected.toFixed(2);
+
+  const newRest = Math.max(0, Math.round((currentRestAmount - collected + Number.EPSILON) * 100) / 100);
+  const restEl = document.getElementById('newRestPreview');
+  if (restEl) restEl.value = newRest.toFixed(2);
+}
 async function submitCollection(){
   const inv=filtInv.find(i=>(i.VoucherNo||i.voucherNo)===currentActionVoucher);
   if(!inv){showToast('الفاتورة غير موجودة','error');closeCollectionQuickModal();return;}
