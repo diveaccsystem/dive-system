@@ -160,6 +160,7 @@
   <div class="tab" data-tab="assignments">📅 التخصيص اليومي</div>
   <div class="tab" data-tab="policies">💰 سياسات العمولات</div>
   <div class="tab" data-tab="commissions">📊 العمولات المحسوبة</div>
+  <div class="tab" data-tab="captains">🧑‍✈️ مستحقات القادة</div>
 </div>
 
 <div class="content">
@@ -261,7 +262,27 @@
           <th>الفاتورة</th><th>التاريخ</th><th>الوقت</th><th>اللنش</th><th>القائد</th>
           <th>البحري</th><th>البند</th><th>الكمية</th><th>السعر</th><th>العمولة</th><th>الحالة</th>
         </tr></thead>
-        <tbody id="commBody"><tr><td colspan="11" class="loading">جاري التحميل...</td></tr></tbody>
+                <tbody id="commBody"><tr><td colspan="11" class="loading">جاري التحميل...</td></tr></tbody>
+      </table>
+    </div>
+  </div>
+
+  <div class="tab-panel" id="panel-captains">
+    <div class="toolbar">
+      <label class="input-label">من</label>
+      <input type="date" class="input" id="capFrom">
+      <label class="input-label">إلى</label>
+      <input type="date" class="input" id="capTo">
+      <button class="btn btn-primary" onclick="loadCaptainSummary()">🔄 عرض</button>
+    </div>
+    <div class="stat-grid" id="capStats"></div>
+    <div class="table-wrap">
+      <table>
+               <thead><tr>
+          <th>اللنش</th><th>القائد</th><th>البحري</th><th>البند</th>
+          <th>الكمية</th><th>السعر</th><th>العمولة</th>
+        </tr></thead>
+        <tbody id="capBody"><tr><td colspan="7" class="empty-state">اختر الفترة ثم اضغط عرض</td></tr></tbody>
       </table>
     </div>
   </div>
@@ -527,8 +548,9 @@ async function init() {
   const assignDateEl = document.getElementById('assignDate');
   if (commFromEl && !commFromEl.value) commFromEl.value = today;
   if (commToEl && !commToEl.value) commToEl.value = today;
-  if (assignDateEl) assignDateEl.value = today;
-
+   if (assignDateEl) assignDateEl.value = today;
+  document.getElementById('capFrom').value = today.slice(0, 8) + '01'; // أول الشهر
+  document.getElementById('capTo').value = today;
   // ✅ 4. تحميل البيانات (متوازي)
   await Promise.all([loadBoats(), loadCrew(), loadPolicies()]);
   await loadAssignments();
@@ -1622,6 +1644,128 @@ async function runBackfill() {
   } catch(e) { toast(e.message, 'error'); }
 }
 
+// ═══════════════════════════════════════════════════════════════════
+// CAPTAINS SUMMARY
+// ═══════════════════════════════════════════════════════════════════
+let CAPTAIN_SUMMARY = [];
+
+function escapeHtml(value) {
+  return String(value ?? '').replace(/[&<>"']/g, c =>
+    ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+}
+
+function setCaptainMessage(message) {
+  document.getElementById('capStats').innerHTML = '';
+  document.getElementById('capBody').innerHTML =
+    `<tr><td colspan="7" class="empty-state">${escapeHtml(message)}</td></tr>`;
+}
+
+async function loadCaptainSummary() {
+  const from = document.getElementById('capFrom').value;
+  const to = document.getElementById('capTo').value;
+  if (!from || !to) { toast('اختر نطاق التاريخ', 'error'); return; }
+  if (from > to) { toast('تاريخ البداية بعد تاريخ النهاية', 'error'); return; }
+
+  setCaptainMessage('جاري التحميل...');
+  try {
+    const r = await callGAS('getWaterSportsCommissionsRangeReport', {
+      centerName: CENTER_NAME, dateFrom: from, dateTo: to
+    });
+    if (!r.success) { setCaptainMessage(r.message || 'خطأ'); return; }
+    CAPTAIN_SUMMARY = buildCaptainSummary(r.data || []);
+    renderCaptainSummary();
+  } catch(e) {
+    setCaptainMessage(e.message);
+  }
+}
+
+// تجميع: لكل قائد (وعملة)، ثم لكل لنش + بحري + بند + سعر
+function buildCaptainSummary(records) {
+  const captains = new Map();
+
+  records.forEach(d => {
+    if (/cancel|refund/i.test(d.status || '')) return;
+
+    const name = String(d.captainName || '').trim() || 'غير محدد';
+    const currency = d.currency || '';
+    const captainKey = name + '|' + currency;
+
+    if (!captains.has(captainKey)) {
+      captains.set(captainKey, { name, currency, trips: new Set(), quantity: 0, amount: 0, rows: new Map() });
+    }
+    const captain = captains.get(captainKey);
+
+    const boat = d.boatName || d.boatId;
+    const sailor = d.sailorName || '—';
+    const rowKey = [boat, sailor, d.itemType, d.rate].join('|');
+
+    if (!captain.rows.has(rowKey)) {
+      captain.rows.set(rowKey, { boat, sailor, itemType: d.itemType, rate: d.rate, quantity: 0, amount: 0 });
+    }
+    const row = captain.rows.get(rowKey);
+
+    const quantity = Number(d.quantity) || 0;
+    const amount = Number(d.commissionAmount) || 0;
+
+    row.quantity += quantity;
+    row.amount += amount;
+    captain.quantity += quantity;
+    captain.amount += amount;
+    captain.trips.add(`${d.voucherNo}|${d.boatId || d.boatName}|${d.time}`);
+  });
+
+  const itemOrder = ['Sgl', 'Dbl', 'Trpl'];
+  const orderOf = item => {
+    const i = itemOrder.indexOf(item);
+    return i === -1 ? itemOrder.length : i;
+  };
+
+  return [...captains.values()]
+    .map(c => ({
+      ...c,
+      rows: [...c.rows.values()].sort((a, b) =>
+        String(a.boat).localeCompare(String(b.boat)) || orderOf(a.itemType) - orderOf(b.itemType))
+    }))
+    .sort((a, b) => b.amount - a.amount);
+}
+
+function renderCaptainSummary() {
+  if (!CAPTAIN_SUMMARY.length) { setCaptainMessage('لا توجد تنفيذات في هذه الفترة'); return; }
+
+  const captainsCount = new Set(CAPTAIN_SUMMARY.map(c => c.name)).size;
+  const totalTrips = CAPTAIN_SUMMARY.reduce((s, c) => s + c.trips.size, 0);
+  const totals = {};
+  CAPTAIN_SUMMARY.forEach(c => totals[c.currency] = (totals[c.currency] || 0) + c.amount);
+
+  document.getElementById('capStats').innerHTML = `
+    <div class="stat-card"><div class="stat-value">${captainsCount}</div><div class="stat-label">عدد القادة</div></div>
+    <div class="stat-card"><div class="stat-value">${totalTrips}</div><div class="stat-label">إجمالي التنفيذات</div></div>
+    ${Object.entries(totals).map(([cur, amount]) => `
+      <div class="stat-card"><div class="stat-value">${amount.toLocaleString()}</div>
+      <div class="stat-label">إجمالي المستحق ${escapeHtml(cur)}</div></div>
+    `).join('')}
+  `;
+
+  document.getElementById('capBody').innerHTML = CAPTAIN_SUMMARY.map(c => `
+    ${c.rows.map(row => `
+      <tr>
+        <td>${escapeHtml(row.boat)}</td>
+        <td>${escapeHtml(c.name)}</td>
+        <td>${escapeHtml(row.sailor)}</td>
+        <td>${escapeHtml(row.itemType)}</td>
+        <td>${row.quantity}</td>
+        <td>${escapeHtml(row.rate)}</td>
+        <td>${row.amount.toLocaleString()}</td>
+      </tr>
+    `).join('')}
+    <tr style="background:#1a2f5a; color:#f5c842; font-weight:bold;">
+      <td colspan="4">إجمالي ${escapeHtml(c.name)} (${c.trips.size} تنفيذ)</td>
+      <td>${c.quantity}</td>
+      <td></td>
+      <td>${c.amount.toLocaleString()} ${escapeHtml(c.currency)}</td>
+    </tr>
+  `).join('');
+}
 // ═══════════════════════════════════════════════════════════════════
 // START
 // ═══════════════════════════════════════════════════════════════════
