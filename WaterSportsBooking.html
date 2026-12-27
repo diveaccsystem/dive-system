@@ -42,7 +42,7 @@
     /* Timeline */
     .timeline-wrap { background: #0f1f3d; border: 1px solid #1e3a5f; border-radius: 10px; padding: 16px; margin-bottom: 20px; overflow-x: auto; }
     .timeline-title { font-size: 14px; color: #f5c842; margin-bottom: 12px; }
-    .timeline-grid { display: grid; grid-template-columns: 140px repeat(12, 60px); min-width: 860px; }
+    .timeline-grid { display: grid; grid-template-columns: 140px repeat(11, 60px); min-width: 860px; }
     .timeline-header-cell { background: #1a2f5a; padding: 8px 4px; text-align: center; font-size: 11px; color: #f5c842; font-weight: 600; border: 1px solid #1e3a5f; }
     .timeline-boat-label { background: #1a2f5a; padding: 10px 8px; font-size: 12px; font-weight: 600; border: 1px solid #1e3a5f; display: flex; flex-direction: column; justify-content: center; }
     .timeline-boat-label .boat-name { color: #e8eef8; }
@@ -83,10 +83,10 @@
     .toast-error { background: #c0392b; color: #fff; }
     .toast-info { background: #2980b9; color: #fff; }
 
-    @media (max-width: 768px) {
-      .timeline-grid { grid-template-columns: 120px repeat(12, 50px); min-width: 720px; }
-      .filters-grid { grid-template-columns: 1fr 1fr; }
-    }
+   @media (max-width: 768px) {
+  .timeline-grid { grid-template-columns: 120px repeat(11, minmax(50px, 1fr)); min-width: 670px; }
+  .filters-grid { grid-template-columns: 1fr 1fr; }
+}
   </style>
 </head>
 <body>
@@ -414,7 +414,7 @@ function renderTimeline(invoices, adults, children, infants) {
       const cellClass = slot.status;
       const slotLabel = slot.label || '';
       const isSelectable = slot.status !== 'busy';
-      const onclick = isSelectable ? `onclick="selectSlot('${boat.boatId}', ${h})"` : '';
+      const onclick = isSelectable ? `onclick="selectSlot('${boat.boatId}', ${h}, this)"` : '';
       html += `<div class="timeline-cell ${cellClass}" ${onclick}>
         ${slotLabel ? `<div class="slot-label">${slotLabel}</div>` : ''}
       </div>`;
@@ -491,16 +491,10 @@ function getTripDuration(tripName) {
 // ═══════════════════════════════════════════════════════════════════
 // SELECT SLOT
 // ═══════════════════════════════════════════════════════════════════
-function selectSlot(boatId, hour) {
-  // إزالة التحديد السابق
-  document.querySelectorAll('.timeline-cell.selected').forEach(c => c.classList.remove('selected'));
 
-  // إضافة التحديد الجديد
-  const cells = document.querySelectorAll('.timeline-cell');
-  const boatIdx = BOATS.findIndex(b => b.boatId === boatId);
-  if (boatIdx === -1) return;
-  const cellIdx = boatIdx * 24 + hour;
-  if (cells[cellIdx]) cells[cellIdx].classList.add('selected');
+  function selectSlot(boatId, hour, cell) {
+  document.querySelectorAll('.timeline-cell.selected').forEach(c => c.classList.remove('selected'));
+  cell.classList.add('selected');
 
   const boat = BOATS.find(b => b.boatId === boatId);
   if (!boat) return;
