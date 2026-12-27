@@ -1438,6 +1438,7 @@ function renderPolicies() {
       <td><span class="badge ${p.isActive ? 'badge-active' : 'badge-inactive'}">${p.isActive ? 'نشط' : 'غير نشط'}</span></td>
       <td>
         <button class="btn btn-sm btn-secondary" onclick="openPolicyModal('${p.policyId}')">✏️</button>
+        <button class="btn btn-sm btn-danger" onclick="deletePolicy('${p.policyId}')">🗑️</button>
       </td>
     </tr>
   `).join('');
@@ -1509,7 +1510,16 @@ async function savePolicy() {
     saving.restore();
   }
 }
-
+async function deletePolicy(policyId) {
+  if (!confirm('حذف السياسة ' + policyId + '؟')) return;
+  try {
+    const r = await callGAS('deleteWaterSportsCommissionPolicy', {
+      centerName: CENTER_NAME, policyId
+    });
+    if (r.success) { toast(r.message, 'success'); loadPolicies(); }
+    else toast(r.message || 'خطأ', 'error');
+  } catch(e) { toast(e.message, 'error'); }
+}
 // ═══════════════════════════════════════════════════════════════════
 // COMMISSIONS
 // ═══════════════════════════════════════════════════════════════════
