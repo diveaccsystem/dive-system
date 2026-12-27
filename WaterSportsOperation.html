@@ -1012,79 +1012,6 @@ function renderInvoicesForAssignment() {
   }).join('');
 }
 
-function openInvoiceBoatModal(voucherNo) {
-  const inv = INVOICES.find(i => i.voucherNo === voucherNo);
-  if (!inv) return;
-  const activeBoats = BOATS.filter(b => b.isActive);
-  if (!activeBoats.length) { toast('لا توجد لنشات نشطة', 'error'); return; }
-
-  // استخراج البنود من activitiesText
-  const items = [];
-  (inv.activitiesText || '').split('|').forEach(part => {
-    const m = part.trim().match(/^(.+?)×(\d+)$/);
-    if (m) items.push({ name: m[1].trim(), qty: parseInt(m[2]) || 0 });
-  });
-  if (!items.length) { toast('لا توجد بنود في الفاتورة', 'error'); return; }
-
-  // اللنشات المخصصة حالياً
-  const existing = inv.boatsUsed || [];
-
-  // ✅ بناء قائمة اللنشات مع تمييز الزودياك
-  const boatOptions = activeBoats.map(b => {
-    const used = existing.find(x => x.boatId === b.boatId);
-    const usedTag = used ? ' ✅ مخصص' : '';
-    return `<option value="${b.boatId}" data-name="${b.name}" data-type="${b.type}">${b.name} (${b.type} - ${b.capacity} فرد)${usedTag}</option>`;
-  }).join('');
-
-  openModal(`
-    <h3>🚤 تخصيص لنشات — ${inv.voucherNo}</h3>
-    <div class="form-group" style="background:#e0f2fe;padding:10px;border-radius:8px;">
-      <b>الرحلة:</b> ${inv.trip} | <b>الوقت:</b> ${inv.time || '—'} | <b>السائح:</b> ${inv.guestName || '—'}
-    </div>
-
-    <!-- ✅ جدول اللنشات المخصصة حالياً -->
-    <div id="ib_assignedList" style="margin-bottom:12px;"></div>
-
-    <!-- ✅ إضافة لنش جديد -->
-    <div class="section-title">➕ إضافة لنش / زودياك</div>
-    <div class="form-group">
-      <label class="input-label">اللنش *</label>
-      <select class="select" id="ib_boatId">
-        ${boatOptions}
-      </select>
-    </div>
-    <div class="section-title">📋 بنود الفاتورة — حدد الكميات لهذا اللنش</div>
-    <div id="ib_itemsBox" style="max-height:240px;overflow-y:auto;">
-      ${items.map((it) => `
-        <div style="display:flex;align-items:center;gap:8px;margin-bottom:6px;">
-          <label style="flex:1;font-weight:600;">${it.name}</label>
-          <input type="number" class="input ib-qty" data-item="${it.name}" min="0" max="${it.qty}" value="0" style="width:80px;text-align:center;">
-          <span style="font-size:11px;color:#64748b;">من ${it.qty}</span>
-        </div>
-      `).join('')}
-    </div>
-     <div class="checkbox-row" style="margin-top:10px;">
-      <input type="checkbox" id="ib_noCommission">
-      <label>🚐 للنقل فقط (بدون عمولة)</label>
-    </div>
-
-    <div class="modal-actions">
-      <button class="btn btn-secondary" onclick="closeModal()">إلغاء</button>
-      <button class="btn btn-primary" onclick="addBoatToInvoice('${inv.voucherNo}')">➕ إضافة لنش</button>
-    </div>
-  `);
-
-  window._currentInvoiceBoats = JSON.parse(JSON.stringify(existing));
-  renderAssignedBoatsList();
-
-  // عند تغيير اللنش — نملأ الكميات إذا كان مخصصاً سابقاً
-  document.getElementById('ib_boatId').addEventListener('change', (e) => {
-    const used = window._currentInvoiceBoats.find(b => b.boatId === e.target.value);
-    document.querySelectorAll('.ib-qty').forEach(inp => {
-      inp.value = (used && used.items && used.items[inp.dataset.item]) || 0;
-    });
-  });
-}
 
 function renderAssignedBoatsList() {
   const box = document.getElementById('ib_assignedList');
@@ -1108,6 +1035,125 @@ function removeBoatFromInvoice(idx) {
   renderAssignedBoatsList();
 }
 
+function openInvoiceBoatModal(voucherNo) {
+  const inv = INVOICES.find(i => i.voucherNo === voucherNo);
+  if (!inv) return;
+  const activeBoats = BOATS.filter(b => b.isActive);
+  if (!activeBoats.length) { toast('لا توجد لنشات نشطة', 'error'); return; }
+
+  // استخراج بنود الفاتورة (اسم × كمية)
+  const items = [];
+  (inv.activitiesText || '').split('|').forEach(part => {
+    const m = part.trim().match(/^(.+?)×(\d+)$/);
+    if (m) items.push({ name: m[1].trim(), qty: parseInt(m[2]) || 0 });
+  });
+  if (!items.length) { toast('لا توجد بنود في الفاتورة', 'error'); return; }
+
+  // اللنشات المخصصة حالياً
+  const existing = inv.boatsUsed || [];
+
+  // ✅ حساب الكميات المتبقية (المجموع - المخصص لللنشات الأخرى)
+  const usedByOthers = {};
+  existing.forEach(b => {
+    Object.entries(b.items || {}).forEach(([k, q]) => {
+      usedByOthers[k] = (usedByOthers[k] || 0) + (parseInt(q) || 0);
+    });
+  });
+
+  // ✅ إذا كانت الفاتورة أكثر من لنش — adults/children إجباري
+  const hasMultipleBoats = existing.length > 0; // إذا كان هناك لنش موجود بالفعل — إضافة لنش جديد يعني أكثر من لنش
+  const totalAdults = inv.adults || 0;
+  const totalChildren = inv.children || 0;
+
+  const boatOptions = activeBoats.map(b => {
+    const used = existing.find(x => x.boatId === b.boatId);
+    const usedTag = used ? ' ✅ مخصص' : '';
+    return `<option value="${b.boatId}" data-name="${b.name}" data-type="${b.type}">${b.name} (${b.type} - ${b.capacity} فرد)${usedTag}</option>`;
+  }).join('');
+
+  openModal(`
+    <h3>🚤 تخصيص لنشات — ${inv.voucherNo}</h3>
+    <div class="form-group" style="background:#e0f2fe;padding:10px;border-radius:8px;">
+      <b>الرحلة:</b> ${inv.trip} | <b>الوقت:</b> ${inv.time || '—'} | <b>السائح:</b> ${inv.guestName || '—'}
+      <br><b>إجمالي الفاتورة:</b> ${totalAdults} بالغ + ${totalChildren} طفل
+    </div>
+
+    <!-- ✅ جدول اللنشات المخصصة حالياً -->
+    <div id="ib_assignedList" style="margin-bottom:12px;"></div>
+
+    <!-- ✅ إضافة لنش جديد -->
+    <div class="section-title">➕ إضافة لنش / زودياك</div>
+    <div class="form-group">
+      <label class="input-label">اللنش *</label>
+      <select class="select" id="ib_boatId">
+        ${boatOptions}
+      </select>
+    </div>
+
+    ${hasMultipleBoats ? `
+    <!-- ✅ adults/children إجباري إذا أكثر من لنش -->
+    <div class="section-title">👥 عدد الأفراد على هذا اللنش (إجباري)</div>
+    <div class="form-row">
+      <div class="form-group"><label class="input-label">بالغين *</label>
+        <input class="input" type="number" id="ib_adults" min="0" max="${totalAdults}" value="0" style="text-align:center;">
+        <small style="color:#64748b;">الحد الأقصى: ${totalAdults}</small>
+      </div>
+      <div class="form-group"><label class="input-label">أطفال *</label>
+        <input class="input" type="number" id="ib_children" min="0" max="${totalChildren}" value="0" style="text-align:center;">
+        <small style="color:#64748b;">الحد الأقصى: ${totalChildren}</small>
+      </div>
+    </div>
+    ` : `
+    <input type="hidden" id="ib_adults" value="${totalAdults}">
+    <input type="hidden" id="ib_children" value="${totalChildren}">
+    `}
+
+    <div class="section-title">📋 بنود الفاتورة — حدد الكميات لهذا اللنش</div>
+    <div id="ib_itemsBox" style="max-height:240px;overflow-y:auto;">
+      ${items.map((it) => {
+        const used = usedByOthers[it.name] || 0;
+        const remaining = Math.max(0, it.qty - used);
+        return `
+          <div style="display:flex;align-items:center;gap:8px;margin-bottom:6px;">
+            <label style="flex:1;font-weight:600;">${it.name}</label>
+            <input type="number" class="input ib-qty" data-item="${it.name}" min="0" max="${remaining}" value="0" style="width:80px;text-align:center;">
+            <span style="font-size:11px;color:#64748b;">متاح ${remaining} من ${it.qty}</span>
+          </div>
+        `;
+      }).join('')}
+    </div>
+
+    <div class="checkbox-row" style="margin-top:10px;">
+      <input type="checkbox" id="ib_noCommission">
+      <label>🚐 للنقل فقط (بدون عمولة)</label>
+    </div>
+
+    <div class="modal-actions">
+      <button class="btn btn-secondary" onclick="closeModal()">إلغاء</button>
+      <button class="btn btn-primary" onclick="addBoatToInvoice('${inv.voucherNo}')">➕ إضافة لنش</button>
+    </div>
+  `);
+
+  window._currentInvoiceBoats = JSON.parse(JSON.stringify(existing));
+  renderAssignedBoatsList();
+
+  // عند تغيير اللنش — نملأ الكميات إذا كان مخصصاً سابقاً
+  document.getElementById('ib_boatId').addEventListener('change', (e) => {
+    const used = window._currentInvoiceBoats.find(b => b.boatId === e.target.value);
+    document.querySelectorAll('.ib-qty').forEach(inp => {
+      inp.value = (used && used.items && used.items[inp.dataset.item]) || 0;
+    });
+    if (document.getElementById('ib_adults')) {
+      document.getElementById('ib_adults').value = (used && used.adults) || 0;
+    }
+    if (document.getElementById('ib_children')) {
+      document.getElementById('ib_children').value = (used && used.children) || 0;
+    }
+    const nc = document.getElementById('ib_noCommission');
+    if (nc) nc.checked = !!(used && used.noCommission);
+  });
+}
+
 async function addBoatToInvoice(voucherNo) {
   const btn = event?.target || document.querySelector('#modalContent .btn-primary');
   const saving = withSavingButton(btn);
@@ -1122,27 +1168,43 @@ async function addBoatToInvoice(voucherNo) {
     });
     if (!Object.keys(items).length) { toast('حدد كمية واحدة على الأقل', 'error'); return; }
 
-    // ✅ قراءة Checkbox "للنقل فقط"
+    const inv = INVOICES.find(i => i.voucherNo === voucherNo);
+    const existing = window._currentInvoiceBoats || [];
+    const existingIdx = existing.findIndex(b => b.boatId === boatSel.value);
+
+    // ✅ التحقق من adults/children إذا أكثر من لنش
+    let adults = parseInt(document.getElementById('ib_adults')?.value) || 0;
+    let children = parseInt(document.getElementById('ib_children')?.value) || 0;
+
+    // إذا كانت الفاتورة لها أكثر من لنش (أو نضيف لنشاً ثانياً)
+    const willHaveMultiple = existing.length > 1 || (existing.length === 1 && existingIdx === -1);
+
+    if (willHaveMultiple) {
+      if (adults <= 0 && children <= 0) {
+        toast('⚠️ يجب تحديد عدد الأفراد (بالغ/طفل) لهذا اللنش', 'error');
+        return;
+      }
+    }
+
     const noCommission = document.getElementById('ib_noCommission')?.checked || false;
 
-    // ✅ تعريف واحد فقط
     const newBoat = {
       boatId: boatSel.value,
       boatName: boatOpt.dataset.name,
       boatType: boatOpt.dataset.type,
+      adults: adults,
+      children: children,
       items: items,
       noCommission: noCommission
     };
 
-    const list = window._currentInvoiceBoats || [];
-    const existingIdx = list.findIndex(b => b.boatId === boatSel.value);
-    if (existingIdx >= 0) list[existingIdx] = newBoat;
-    else list.push(newBoat);
+    if (existingIdx >= 0) existing[existingIdx] = newBoat;
+    else existing.push(newBoat);
 
     const r = await callGAS('assignWaterSportsBoatsToInvoice', {
       voucherNo: voucherNo,
       centerName: CENTER_NAME,
-      boatsData: JSON.stringify(list)
+      boatsData: JSON.stringify(existing)
     });
     if (r.success) {
       toast('تم حفظ اللنشات', 'success');
