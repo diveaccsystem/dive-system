@@ -2727,50 +2727,7 @@ async function requestRegeneratePDF(voucherNo, invoice) {
     showToast('❌ خطأ: ' + e.message, 'error');
   }
 }
-async function requestRegeneratePDF(voucherNo, user, invoice) {
-  try {
-    const result = await gas('regenerateInvoicePDF', {
-      voucherNo: voucherNo,
-      centerName: user?.centerName || currentUser?.centerName || ''
-    });
 
-    if (result?.success && result.url) {
-      invoice.invoicePdf = result.url;
-      invoice.Invoice_PDF = result.url;
-      window.open(result.url, '_blank');
-      showToast('✅ تم إنشاء PDF بنجاح', 'success');
-      renderTable(); 
-    } else {
-      showToast('❌ فشل إنشاء PDF: ' + (result?.message || 'خطأ غير معروف'), 'error');
-    }
-  } catch (e) {
-    console.error('❌ requestRegeneratePDF error:', e);
-    showToast('❌ خطأ: ' + e.message, 'error');
-  }
-}
-
-// دالة مساعدة لطلب الإنشاء من السيرفر
-async function requestRegeneratePDF(voucherNo, user, invoice) {
-  try {
-    const result = await gas('regenerateInvoicePDF', {
-      voucherNo: voucherNo,
-      centerName: user?.centerName || currentUser?.centerName || ''
-    });
-
-    if (result?.success && result.url) {
-      invoice.invoicePdf = result.url;
-      invoice.Invoice_PDF = result.url;
-      window.open(result.url, '_blank');
-      showToast('✅ تم إنشاء PDF بنجاح', 'success');
-      renderTable(); // تحديث الجدول
-    } else {
-      showToast('❌ فشل إنشاء PDF: ' + (result?.message || 'خطأ غير معروف'), 'error');
-    }
-  } catch (e) {
-    console.error('❌ requestRegeneratePDF error:', e);
-    showToast('❌ خطأ: ' + e.message, 'error');
-  }
-}
   // إصلاح نهائي لمشكلة تثبيت رأس الجدول
 function fixStickyHeaderManually() {
   setTimeout(function() {
