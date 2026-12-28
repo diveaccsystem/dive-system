@@ -142,6 +142,28 @@
     .stat-card { background: #1a2f5a; padding: 14px; border-radius: 8px; text-align: center; }
     .stat-value { font-size: 22px; font-weight: bold; color: #f5c842; }
     .stat-label { font-size: 12px; color: #8aa4c8; margin-top: 4px; }
+      /* ═══════════════ Clock Picker ═══════════════ */
+  .clock-modal { display:none; position:fixed; inset:0; background:rgba(0,0,0,.72); align-items:center; justify-content:center; z-index:10000; backdrop-filter:blur(6px); }
+  .clock-modal.open { display:flex; }
+  .clock-box { background:white; width:90%; max-width:340px; border-radius:28px; overflow:hidden; box-shadow:0 30px 70px rgba(0,0,0,.5); }
+  .ck-head { background:linear-gradient(135deg,#0f1f3d,#1a3260); padding:18px 20px; text-align:center; }
+  .ck-head-title { color:#f5c842; font-size:12px; font-weight:800; letter-spacing:1.5px; text-transform:uppercase; margin-bottom:10px; opacity:.8; }
+  .ck-time-big { font-size:56px; font-weight:900; color:white; letter-spacing:4px; font-family:monospace; line-height:1; margin-bottom:12px; }
+  .ck-mode-row { display:flex; justify-content:center; gap:8px; }
+  .ck-mode-pill { padding:4px 18px; border-radius:20px; font-size:12px; font-weight:700; font-family:'Cairo',sans-serif; border:2px solid rgba(255,255,255,.25); background:transparent; color:rgba(255,255,255,.5); cursor:pointer; transition:all .2s; }
+  .ck-mode-pill.active { background:#f5c842; color:#0f1f3d; border-color:#f5c842; }
+  .ck-face-wrap { padding:18px; background:#f5f7fb; display:flex; justify-content:center; align-items:center; }
+  .ck-svg-wrap { width:230px; height:230px; cursor:crosshair; position:relative; }
+  .ck-svg-wrap svg { width:100%; height:100%; display:block; -webkit-tap-highlight-color:transparent; }
+  .ck-foot { display:flex; gap:8px; padding:14px 16px; background:white; border-top:1px solid #dde4f0; }
+  .ck-btn { flex:1; padding:11px; border:none; border-radius:40px; font-weight:700; font-size:13px; cursor:pointer; font-family:'Cairo',sans-serif; transition:all .2s; }
+  .ck-btn:hover { transform:translateY(-1px); }
+  .ck-clear { background:#f1f5f9; color:#1a2540; }
+  .ck-cancel { background:#fee2e2; color:#dc2626; }
+  .ck-set { background:linear-gradient(135deg,#16a34a,#15803d); color:white; box-shadow:0 3px 10px rgba(22,163,74,.3); }
+  .time-btn-display { width:100%; height:43px; padding:9px 13px; border:2px solid #1e3a5f; border-radius:8px; background:#fafbfd; cursor:pointer; display:flex; align-items:center; justify-content:space-between; font-size:14px; font-family:'Cairo',sans-serif; color:#0f1f3d; transition:border-color .2s; }
+  .time-btn-display:hover { border-color:#60a5fa; }
+  .time-btn-display .ph { color:#94a3b8; }
   </style>
 </head>
 <body>
