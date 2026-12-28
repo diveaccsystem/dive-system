@@ -1432,14 +1432,46 @@ function normalizeInv(inv) {
 
 async function openRefundModal(voucherNo, inv) {
   const currency = inv.invoiceCurrency || 'LE';
-  const issueDate = inv.issueDate;
+  const issueDate = inv.issueDate || inv.activeDate || '';
   cachedExchangeRate = null;
+
+  // ✅ 1) جلب سعر الصرف مع centerName صريح
   if (issueDate) {
-    try { cachedExchangeRate = await gas('getExchangeRate', { dateStr: issueDate }); } catch(e) {}
+    try {
+      const user = Session.getUser();
+      cachedExchangeRate = await gas('getExchangeRate', {
+        dateStr: issueDate,
+        centerName: user?.centerName || currentUser?.centerName || ''
+      });
+    } catch (e) {
+      console.warn('⚠️ openRefundModal: فشل جلب سعر الصرف', e);
+    }
   }
-  const { cashUSD:cU=0, cashEUR:cE=0, cashGBP:cG=0, cashLE:cL=0, visaUSD:vU=0, visaEUR:vE=0, visaGBP:vG=0, visaLE:vL=0 } = inv;
+
+  const {
+    cashUSD: cU = 0,
+    cashEUR: cE = 0,
+    cashGBP: cG = 0,
+    cashLE:  cL = 0,
+    visaUSD: vU = 0,
+    visaEUR: vE = 0,
+    visaGBP: vG = 0,
+    visaLE:  vL = 0
+  } = inv;
+
   const actualPayment = inv.paymentPrice || 0;
+
+  // ✅ 2) حساب الإجمالي الأولي بعملة الفاتورة
   let initialTotal = calcRefundTotal(cU, cE, cG, cL, vU, vE, vG, vL, currency);
+
+  // ✅ 3) تحذير إذا لم يوجد سعر صرف صالح
+  const hasRate = cachedExchangeRate && cachedExchangeRate.cash && cachedExchangeRate.cash.USD > 0;
+  const rateWarning = !hasRate
+    ? `<div style="background:#fef3c7;border:1px solid #f59e0b;border-radius:10px;padding:8px;margin-bottom:10px;font-size:11px;color:#92400e;text-align:center">
+         ⚠️ تعذّر جلب سعر الصرف — الحساب قد لا يكون دقيقاً
+       </div>`
+    : '';
+
   const html = `
     <div style="text-align:center;margin-bottom:16px">
       <div style="font-size:22px;font-weight:900;color:var(--red)">⚠️ إلغاء الفاتورة</div>
@@ -1448,6 +1480,7 @@ async function openRefundModal(voucherNo, inv) {
         المبلغ المحصل: <strong>${actualPayment.toFixed(2)} ${escHtml(currency)}</strong>
       </div>
     </div>
+    ${rateWarning}
     <div style="background:#f0fdf4;padding:8px;border-radius:10px;margin-bottom:10px">
       <div style="font-size:10px;font-weight:700;color:var(--text-lt);margin-bottom:6px">💵 المدفوعات الفعلية</div>
       <div class="payment-grid">
@@ -1481,38 +1514,69 @@ async function openRefundModal(voucherNo, inv) {
       <button class="btn btn-success" onclick="submitPartialRefund()" style="flex:1">💾 رد جزئي</button>
       <button class="btn btn-clear" onclick="closeQuickModal()" style="flex:1">إلغاء</button>
     </div>`;
+
   document.getElementById('quickModalTitle').textContent = 'إلغاء الفاتورة واسترداد المبلغ';
   document.getElementById('quickModalBody').innerHTML = html;
   document.getElementById('quickModal').classList.add('open');
+
+  // ✅ 4) تعطيل زر "رد كامل" إذا لم يوجد سعر صرف (لأنه يعتمد على calcRefundTotal)
+  if (!hasRate) {
+    const fullBtn = document.querySelector('#quickModal .btn-danger');
+    if (fullBtn) {
+      fullBtn.disabled = true;
+      fullBtn.style.opacity = '0.5';
+      fullBtn.title = 'سعر الصرف غير متاح';
+    }
+  }
 }
 
 function calcRefundTotal(cU, cE, cG, cL, vU, vE, vG, vL, currency) {
-  if (cachedExchangeRate && cachedExchangeRate.cash) {
-    const r = cachedExchangeRate;
-    const totalLE = cU*(r.cash.USD||0)+cE*(r.cash.EUR||0)+cG*(r.cash.GBP||0)+cL+vU*(r.visa.USD||0)+vE*(r.visa.EUR||0)+vG*(r.visa.GBP||0)+vL*(r.visa.LE||0.975);
-    if (currency==='$') return R2(totalLE/(r.cash.USD||1));
-    if (currency==='€') return R2(totalLE/(r.cash.EUR||1));
-    if (currency==='£') return R2(totalLE/(r.cash.GBP||1));
-    return R2(totalLE);
+  const r = cachedExchangeRate;
+  if (r && r.cash && r.cash.USD > 0) {
+    const totalLE =
+      cU * (r.cash.USD || 0) +
+      cE * (r.cash.EUR || 0) +
+      cG * (r.cash.GBP || 0) +
+      cL +
+      vU * (r.visa.USD || 0) +
+      vE * (r.visa.EUR || 0) +
+      vG * (r.visa.GBP || 0) +
+      vL * (r.visa.LE  || 0.975);
+
+    const cur = (currency || '').trim().toUpperCase();
+    if (cur === '$' || cur === 'USD')      return R2(totalLE / (r.cash.USD || 1));
+    if (cur === '€' || cur === 'EUR')      return R2(totalLE / (r.cash.EUR || 1));
+    if (cur === '£' || cur === 'GBP')      return R2(totalLE / (r.cash.GBP || 1));
+    return R2(totalLE); // LE/EGP
   }
-  return R2(cU+cE+cG+cL+vU+vE+vG+vL);
+  // ⚠️ fallback: جمع خام (غير مثالي)
+  return R2(cU + cE + cG + cL + vU + vE + vG + vL);
 }
 
 function updateRefundTotalDisplay() {
   const inv = filtInv.find(i => (i.VoucherNo || i.voucherNo) === currentActionVoucher);
   if (!inv) return;
+
   const currency = (inv.InvoiceCurrency || inv.invoiceCurrency || '').trim();
-  const cU=parseFloat(document.getElementById('refundUSD')?.value)||0;
-  const cE=parseFloat(document.getElementById('refundEUR')?.value)||0;
-  const cG=parseFloat(document.getElementById('refundGBP')?.value)||0;
-  const cL=parseFloat(document.getElementById('refundLE')?.value)||0;
-  const vU=parseFloat(document.getElementById('refundVisaUSD')?.value)||0;
-  const vE=parseFloat(document.getElementById('refundVisaEUR')?.value)||0;
-  const vG=parseFloat(document.getElementById('refundVisaGBP')?.value)||0;
-  const vL=parseFloat(document.getElementById('refundVisaLE')?.value)||0;
-  const total=calcRefundTotal(cU,cE,cG,cL,vU,vE,vG,vL,currency);
-  const el=document.getElementById('refundTotalDisplay');
-  if(el){el.textContent=total.toFixed(2);el.style.color=total>(parseFloat(inv.paymentPrice||0))?'#dc2626':'#16a34a';}
+
+  const cU = parseFloat(document.getElementById('refundUSD')?.value) || 0;
+  const cE = parseFloat(document.getElementById('refundEUR')?.value) || 0;
+  const cG = parseFloat(document.getElementById('refundGBP')?.value) || 0;
+  const cL = parseFloat(document.getElementById('refundLE')?.value)  || 0;
+  const vU = parseFloat(document.getElementById('refundVisaUSD')?.value) || 0;
+  const vE = parseFloat(document.getElementById('refundVisaEUR')?.value) || 0;
+  const vG = parseFloat(document.getElementById('refundVisaGBP')?.value) || 0;
+  const vL = parseFloat(document.getElementById('refundVisaLE')?.value)  || 0;
+
+  const total = calcRefundTotal(cU, cE, cG, cL, vU, vE, vG, vL, currency);
+  const paid = parseFloat(inv.PaymentPrice || inv.paymentPrice || 0) || 0;
+
+  const el = document.getElementById('refundTotalDisplay');
+  if (el) {
+    el.textContent = total.toFixed(2);
+    // ✅ أحمر إذا تجاوز المسترد المبلغ المحصل، أخضر إذا في الحدود
+    el.style.color = total > paid ? '#dc2626' : '#16a34a';
+  }
 }
 
 function submitFullRefund(){processRefundRequest({isFullRefund:true,amounts:{}});}
@@ -1555,8 +1619,13 @@ async function openCollectionQuickModal(inv){
   }
   currentActionVoucher=voucherNo;
   currentRestAmount=restNum;
-  let exchangeRate=null;
-  if(issueDate){try{exchangeRate=await gas('getExchangeRate',{dateStr:issueDate});}catch(e){}}
+  collRateCache=null;
+ let exchangeRate=null;
+  if(issueDate){
+    try{
+      const user = Session.getUser();
+      exchangeRate=await gas('getExchangeRate',{dateStr:issueDate, centerName:user?.centerName||''});
+    }catch(e){}
   let collectorsOptions='<option value="">-- اختر المحصل --</option>';
   try{
     const employees=await gas('getAllEmployees');
@@ -1600,33 +1669,65 @@ async function openCollectionQuickModal(inv){
 
 let collRateCache=null;
 async function updateCollPreview(){
-  const currency=document.getElementById('collectionModal').dataset.currency||'LE';
-  const issueDate=document.getElementById('collectionModal').dataset.issueDate||'';
-  const cU=parseFloat(document.getElementById('collUSD')?.value)||0;
-  const cE=parseFloat(document.getElementById('collEUR')?.value)||0;
-  const cG=parseFloat(document.getElementById('collGBP')?.value)||0;
-  const cL=parseFloat(document.getElementById('collLE')?.value)||0;
-  const vU=parseFloat(document.getElementById('collVisaUSD')?.value)||0;
-  const vE=parseFloat(document.getElementById('collVisaEUR')?.value)||0;
-  const vG=parseFloat(document.getElementById('collVisaGBP')?.value)||0;
-  const vL=parseFloat(document.getElementById('collVisaLE')?.value)||0;
-  if(!collRateCache&&issueDate){try{collRateCache=await gas('getExchangeRate',{dateStr:issueDate});}catch(e){}}
-  let collected=0;
-  if(collRateCache&&collRateCache.cash){
-    const r=collRateCache;
-    const totalLE=cU*(r.cash.USD||0)+cE*(r.cash.EUR||0)+cG*(r.cash.GBP||0)+cL+vU*(r.visa.USD||0)+vE*(r.visa.EUR||0)+vG*(r.visa.GBP||0)+vL*(r.visa.LE||0.975);
-    if(currency==='$')collected=R2(totalLE/(r.cash.USD||1));
-    else if(currency==='€')collected=R2(totalLE/(r.cash.EUR||1));
-    else if(currency==='£')collected=R2(totalLE/(r.cash.GBP||1));
-    else collected=R2(totalLE);
-  }else{collected=R2(cU+cE+cG+cL+vU+vE+vG+vL);}
-  const totalEl=document.getElementById('collTotalDisplay');
-  if(totalEl)totalEl.textContent=collected.toFixed(2);
-  const newRest=Math.max(0,R2(currentRestAmount-collected));
-  const restEl=document.getElementById('newRestPreview');
-  if(restEl)restEl.value=newRest.toFixed(2);
+  const modal = document.getElementById('collectionModal');
+  const currency = modal.dataset.currency || 'LE';
+  
+  const cU = parseFloat(document.getElementById('collUSD')?.value) || 0;
+  const cE = parseFloat(document.getElementById('collEUR')?.value) || 0;
+  const cG = parseFloat(document.getElementById('collGBP')?.value) || 0;
+  const cL = parseFloat(document.getElementById('collLE')?.value)  || 0;
+  const vU = parseFloat(document.getElementById('collVisaUSD')?.value) || 0;
+  const vE = parseFloat(document.getElementById('collVisaEUR')?.value) || 0;
+  const vG = parseFloat(document.getElementById('collVisaGBP')?.value) || 0;
+  const vL = parseFloat(document.getElementById('collVisaLE')?.value)  || 0;
+  
+  // ✅ 1) استخدم dataset.exchangeRate أولاً
+  if (!collRateCache) {
+    const cached = modal.dataset.exchangeRate;
+    if (cached && cached !== 'null') {
+      try { collRateCache = JSON.parse(cached); } catch(e) {}
+    }
+  }
+  
+  // ✅ 2) fallback: استدعاء getExchangeRate إذا لم يوجد
+  if (!collRateCache) {
+    const issueDate = modal.dataset.issueDate || '';
+    if (issueDate) {
+      try {
+        const user = Session.getUser();
+        collRateCache = await gas('getExchangeRate', {
+          dateStr: issueDate,
+          centerName: user?.centerName || ''
+        });
+      } catch(e) {}
+    }
+  }
+  
+  let collected = 0;
+  const r = collRateCache;
+  if (r && r.cash && (r.cash.USD > 0)) {
+    const totalLE =
+      cU*(r.cash.USD||0) + cE*(r.cash.EUR||0) + cG*(r.cash.GBP||0) + cL +
+      vU*(r.visa.USD||0) + vE*(r.visa.EUR||0) + vG*(r.visa.GBP||0) + vL*(r.visa.LE||0.975);
+    
+    const cur = (currency||'').trim().toUpperCase();
+    if (cur==='$'||cur==='USD')      collected = R2(totalLE/(r.cash.USD||1));
+    else if (cur==='€'||cur==='EUR') collected = R2(totalLE/(r.cash.EUR||1));
+    else if (cur==='£'||cur==='GBP') collected = R2(totalLE/(r.cash.GBP||1));
+    else                             collected = R2(totalLE);
+  } else {
+    // ⚠️ لا تجمع عملات مختلفة!
+    collected = 0;
+    console.warn('⚠️ updateCollPreview: لا يوجد سعر صرف صالح');
+  }
+  
+  const totalEl = document.getElementById('collTotalDisplay');
+  if (totalEl) totalEl.textContent = collected.toFixed(2);
+  
+  const newRest = Math.max(0, R2(currentRestAmount - collected));
+  const restEl = document.getElementById('newRestPreview');
+  if (restEl) restEl.value = newRest.toFixed(2);
 }
-
 async function submitCollection(){
   const inv=filtInv.find(i=>(i.VoucherNo||i.voucherNo)===currentActionVoucher);
   if(!inv){showToast('الفاتورة غير موجودة','error');closeCollectionQuickModal();return;}
