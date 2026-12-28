@@ -293,7 +293,38 @@
 </div>
 
 <div class="toast" id="toast"></div>
-
+<!-- ✅ Clock Modal -->
+<div id="clockModal" class="clock-modal">
+  <div class="clock-box">
+    <div class="ck-head">
+      <div class="ck-head-title">Select Time</div>
+      <div class="ck-time-big" id="ckDisplay"><span id="ckH">--</span>:<span id="ckM">--</span></div>
+      <div class="ck-mode-row">
+        <button class="ck-mode-pill active" id="modeHour" onclick="setClockMode('hour')">Hour</button>
+        <button class="ck-mode-pill" id="modeMin" onclick="setClockMode('minute')">Minute</button>
+      </div>
+    </div>
+    <div class="ck-face-wrap">
+      <div class="ck-svg-wrap" id="ckWrap">
+        <svg id="ckSVG" viewBox="0 0 230 230" xmlns="http://www.w3.org/2000/svg">
+          <circle cx="115" cy="115" r="112" fill="#eef2f8" stroke="#dde4f0" stroke-width="1.5"/>
+          <circle cx="115" cy="115" r="64" fill="rgba(37,99,235,.04)" stroke="rgba(37,99,235,.12)" stroke-width="1" stroke-dasharray="4 3"/>
+          <g id="ckTicks"></g><g id="ckNums"></g>
+          <line id="ckHandH" x1="115" y1="115" x2="115" y2="62" stroke="#0f1f3d" stroke-width="5" stroke-linecap="round"/>
+          <line id="ckHandM" x1="115" y1="115" x2="115" y2="44" stroke="#2563eb" stroke-width="3.5" stroke-linecap="round"/>
+          <circle cx="115" cy="115" r="7" fill="#0f1f3d"/>
+          <circle cx="115" cy="115" r="3" fill="#f5c842"/>
+          <circle id="ckDot" cx="115" cy="44" r="9" fill="#f5c842" opacity="0"/>
+        </svg>
+      </div>
+    </div>
+    <div class="ck-foot">
+      <button class="ck-btn ck-clear" onclick="clearClock()">🔄 Clear</button>
+      <button class="ck-btn ck-cancel" onclick="closeClockModal()">❌ Cancel</button>
+      <button class="ck-btn ck-set" onclick="confirmClock()">✅ Set</button>
+    </div>
+  </div>
+</div>
 <script>
 // ═══════════════════════════════════════════════════════════════════
 // GLOBAL STATE
@@ -419,6 +450,156 @@ function toast(msg, type = 'info') {
   t.textContent = msg;
   t.className = 'toast show toast-' + type;
   setTimeout(() => t.className = 'toast', 3000);
+}
+  // ═══════════════════════════════════════════════════════════════════
+// ✅ Clock Picker (من SalesInvoice)
+// ═══════════════════════════════════════════════════════════════════
+let ckHour = null, ckMin = null, ckMode = 'hour';
+const CX = 115, CY = 115;
+window._clockTargetId = 'tripTime';  // ✅ الهدف الحالي — يُغيَّر عند فتح الساعة
+
+function buildClockFace() {
+  const tg = document.getElementById('ckTicks'), ng = document.getElementById('ckNums');
+  if (!tg || !ng || tg.children.length) return;
+  for (let i = 0; i < 60; i++) {
+    const a = (i * 6 - 90) * Math.PI / 180, maj = i % 5 === 0, r1 = maj ? 96 : 103, r2 = 109;
+    const ln = document.createElementNS('http://www.w3.org/2000/svg', 'line');
+    ln.setAttribute('x1', CX + r1 * Math.cos(a));
+    ln.setAttribute('y1', CY + r1 * Math.sin(a));
+    ln.setAttribute('x2', CX + r2 * Math.cos(a));
+    ln.setAttribute('y2', CY + r2 * Math.sin(a));
+    ln.setAttribute('stroke', maj ? '#0f1f3d' : '#c5cfe0');
+    ln.setAttribute('stroke-width', maj ? '2.5' : '1');
+    tg.appendChild(ln);
+  }
+  for (let i = 1; i <= 12; i++) {
+    const a = (i * 30 - 90) * Math.PI / 180;
+    const t = document.createElementNS('http://www.w3.org/2000/svg', 'text');
+    t.setAttribute('x', CX + 82 * Math.cos(a));
+    t.setAttribute('y', CY + 82 * Math.sin(a));
+    t.setAttribute('text-anchor', 'middle');
+    t.setAttribute('dominant-baseline', 'central');
+    t.setAttribute('font-size', '14');
+    t.setAttribute('font-weight', '700');
+    t.setAttribute('fill', '#1a2540');
+    t.setAttribute('font-family', 'Cairo,sans-serif');
+    t.textContent = i;
+    ng.appendChild(t);
+  }
+  for (let i = 1; i <= 12; i++) {
+    const a = (i * 30 - 90) * Math.PI / 180;
+    const t = document.createElementNS('http://www.w3.org/2000/svg', 'text');
+    t.setAttribute('x', CX + 54 * Math.cos(a));
+    t.setAttribute('y', CY + 54 * Math.sin(a));
+    t.setAttribute('text-anchor', 'middle');
+    t.setAttribute('dominant-baseline', 'central');
+    t.setAttribute('font-size', '9');
+    t.setAttribute('font-weight', '600');
+    t.setAttribute('fill', '#94a3b8');
+    t.setAttribute('font-family', 'Cairo,sans-serif');
+    t.textContent = (i + 12) % 24 || 12;
+    ng.appendChild(t);
+  }
+}
+
+function updateHands() {
+  const h = ckHour !== null ? ckHour : 0, m = ckMin !== null ? ckMin : 0;
+  const ha = ((h % 12) * 30 + (m * 0.5) - 90) * Math.PI / 180, ma = (m * 6 - 90) * Math.PI / 180;
+  const hx = CX + 50 * Math.cos(ha), hy = CY + 50 * Math.sin(ha), mx = CX + 68 * Math.cos(ma), my = CY + 68 * Math.sin(ma);
+  const hh = document.getElementById('ckHandH');
+  if (hh) { hh.setAttribute('x2', hx); hh.setAttribute('y2', hy); }
+  const hm = document.getElementById('ckHandM');
+  if (hm) { hm.setAttribute('x2', mx); hm.setAttribute('y2', my); }
+  const dot = document.getElementById('ckDot');
+  if (dot) {
+    if (ckMode === 'hour' && ckHour !== null) { dot.setAttribute('cx', hx); dot.setAttribute('cy', hy); dot.setAttribute('opacity', '1'); }
+    else if (ckMode === 'minute' && ckMin !== null) { dot.setAttribute('cx', mx); dot.setAttribute('cy', my); dot.setAttribute('opacity', '1'); }
+    else dot.setAttribute('opacity', '0');
+  }
+  const hs = ckHour !== null ? (ckHour < 10 ? '0' + ckHour : '' + ckHour) : '--';
+  const ms = ckMin !== null ? (ckMin < 10 ? '0' + ckMin : '' + ckMin) : '--';
+  const hEl = document.getElementById('ckH'), mEl = document.getElementById('ckM');
+  if (hEl) { hEl.textContent = hs; hEl.style.color = ckMode === 'hour' ? '#f5c842' : 'white'; }
+  if (mEl) { mEl.textContent = ms; mEl.style.color = ckMode === 'minute' ? '#f5c842' : 'white'; }
+}
+
+function openClockModal(targetId) {
+  // ✅ قبول targetId — إذا لم يُمرَّر — استخدم _clockTargetId
+  if (targetId) window._clockTargetId = targetId;
+
+  buildClockFace();
+  const targetEl = document.getElementById(window._clockTargetId);
+  const ex = targetEl?.value || '';
+  if (ex && ex !== '--:--') {
+    const [h, m] = ex.split(':');
+    ckHour = parseInt(h); ckMin = parseInt(m);
+  } else {
+    ckHour = null; ckMin = null;
+  }
+  ckMode = 'hour';
+  document.getElementById('modeHour').classList.add('active');
+  document.getElementById('modeMin').classList.remove('active');
+  updateHands();
+  document.getElementById('clockModal').classList.add('open');
+  bindClockTouch();
+}
+
+function closeClockModal() { document.getElementById('clockModal').classList.remove('open'); }
+function clearClock() { ckHour = null; ckMin = null; updateHands(); }
+
+function confirmClock() {
+  if (ckHour === null || ckMin === null) { toast('اختر الساعة والدقيقة', 'error'); return; }
+  const t = (ckHour < 10 ? '0' + ckHour : '' + ckHour) + ':' + (ckMin < 10 ? '0' + ckMin : '' + ckMin);
+
+  // ✅ اكتب في الحقل الهدف
+  const targetEl = document.getElementById(window._clockTargetId);
+  if (targetEl) targetEl.value = t;
+
+  // ✅ تحديث نص العرض (إذا كان العنصر موجوداً — مثل ch_time_text أو timeDisplayText)
+  const textId = window._clockTargetId === 'tripTime' ? 'timeDisplayText' : 'ch_time_text';
+  const td = document.getElementById(textId);
+  if (td) { td.textContent = t; td.classList.remove('ph'); }
+
+  closeClockModal();
+}
+
+function setClockMode(m) {
+  ckMode = m;
+  document.getElementById('modeHour').classList.toggle('active', m === 'hour');
+  document.getElementById('modeMin').classList.toggle('active', m === 'minute');
+  updateHands();
+}
+
+function bindClockTouch() {
+  const wrap = document.getElementById('ckWrap');
+  if (!wrap) return;
+  const nw = wrap.cloneNode(true);
+  wrap.parentNode.replaceChild(nw, wrap);
+  nw.addEventListener('click', onClockClick);
+  nw.addEventListener('touchend', e => { e.preventDefault(); onClockClick(e.changedTouches[0]); }, { passive: false });
+}
+
+function onClockClick(e) {
+  const wrap = document.getElementById('ckWrap');
+  if (!wrap) return;
+  const rect = wrap.getBoundingClientRect();
+  const sx = ((e.clientX || e.pageX) - rect.left) * (230 / rect.width);
+  const sy = ((e.clientY || e.pageY) - rect.top) * (230 / rect.height);
+  const dx = sx - CX, dy = sy - CY, dist = Math.sqrt(dx * dx + dy * dy);
+  let angle = Math.atan2(dy, dx) * (180 / Math.PI) + 90;
+  if (angle < 0) angle += 360;
+  if (ckMode === 'hour') {
+    let h = Math.round(angle / 30) % 12;
+    if (h === 0) h = 12;
+    if (dist < 65) h = (h === 12 ? 0 : h) + 12;
+    ckHour = h % 24;
+    ckMode = 'minute';
+    document.getElementById('modeHour').classList.remove('active');
+    document.getElementById('modeMin').classList.add('active');
+  } else {
+    ckMin = Math.round(angle / 6) % 60;
+  }
+  updateHands();
 }
 // ✅ تحويل الاسم إلى Title Case
 function formatNameTitleCase(input) {
@@ -1377,7 +1558,14 @@ function openChangeCrewModal(boatId) {
 
   openModal(`
     <h3>🔄 تغيير الطاقم — ${a.boatName}</h3>
-    <div class="form-group"><label class="input-label">وقت التغيير *</label><input class="input" type="time" id="ch_time"></div>
+    <div class="form-group">
+      <label class="input-label">وقت التغيير *</label>
+      <input type="hidden" id="ch_time">
+      <button type="button" class="time-btn-display" onclick="openClockModal('ch_time')">
+        <span id="ch_time_text" class="ph">اختر الوقت...</span>
+        <span>🕐</span>
+      </button>
+    </div>
     <div class="form-group"><label class="input-label">القائد الجديد</label>
       <select class="select" id="ch_newCaptainId">
         <option value="">— بدون تغيير —</option>
@@ -1397,7 +1585,6 @@ function openChangeCrewModal(boatId) {
     </div>
   `);
 }
-
 async function saveChangeCrew(boatId) {
   const btn = event?.target || document.querySelector('#modalContent .btn-primary');
   const saving = withSavingButton(btn);
