@@ -1621,11 +1621,12 @@ async function openCollectionQuickModal(inv){
   currentRestAmount=restNum;
   collRateCache=null;
  let exchangeRate=null;
-  if(issueDate){
+    if(issueDate){
     try{
       const user = Session.getUser();
       exchangeRate=await gas('getExchangeRate',{dateStr:issueDate, centerName:user?.centerName||''});
     }catch(e){}
+  }   
   let collectorsOptions='<option value="">-- اختر المحصل --</option>';
   try{
     const employees=await gas('getAllEmployees');
