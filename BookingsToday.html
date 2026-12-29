@@ -484,7 +484,7 @@
     padding: 0 !important;
     margin: 0 !important;
   }
-  
+  { .compact-bar, #actionsModal { display: none !important; } }
   .header,
   .customer-selector,
   .filter-bar,
@@ -780,6 +780,125 @@
   position: sticky !important; /* ضروري لبعض المتصفحات */
   top: 0 !important;
 }
+         /* ═══════════════════════════════════════════════════════════ */
+/* ✅ شريط الفلاتر المضغوط الجديد                              */
+/* ═══════════════════════════════════════════════════════════ */
+.compact-bar{
+  position:sticky;
+  top:0;
+  z-index:199;
+  background:white;
+  border-bottom:2px solid var(--border);
+  padding:8px 20px;
+  box-shadow:0 3px 8px rgba(0,0,0,.05);
+  display:flex;
+  align-items:flex-end;
+  gap:12px;
+  flex-wrap:wrap;
+}
+.compact-bar .fg{display:flex;flex-direction:column;gap:3px;min-width:140px;}
+.compact-bar .fg label{font-size:10px;font-weight:700;color:var(--text-lt);text-transform:uppercase;letter-spacing:.4px;}
+.compact-bar .dw{display:flex;gap:3px;align-items:center;}
+.compact-bar .dw input[type="text"]{width:110px;}
+.compact-bar .spin-row{display:flex;gap:4px;margin-top:2px;}
+.compact-bar .spin-btn{flex:1;padding:2px;border:none;border-radius:4px;background:var(--navy);color:white;font-size:9px;cursor:pointer;}
+.compact-bar .search-wrap{display:flex;align-items:center;gap:8px;flex:1;min-width:220px;}
+.compact-bar .search-wrap .search-fc{flex:1;}
+.compact-bar .actions-btn{
+  padding:8px 16px;border:none;border-radius:20px;
+  background:var(--navy);color:var(--gold);
+  font-weight:700;font-size:12px;cursor:pointer;
+  font-family:'Cairo',sans-serif;height:38px;
+  display:inline-flex;align-items:center;gap:6px;
+  transition:all .2s;
+}
+.compact-bar .actions-btn:hover{background:var(--navy2);transform:translateY(-1px);}
+.compact-bar .actions-btn .badge{
+  background:var(--gold);color:var(--navy);
+  font-size:10px;font-weight:900;
+  padding:1px 6px;border-radius:10px;
+}
+.compact-bar{
+  display:flex !important;
+  flex-wrap:nowrap !important;     /* ✅ يمنع النزول لسطر جديد */
+  align-items:flex-end;
+  gap:10px;
+  overflow-x:auto;                 /* ✅ لو ضاقت الشاشة يمرر أفقياً */
+}
+/* اجعل حقول التاريخ أصغر قليلاً */
+.compact-bar .fg{min-width:120px; flex-shrink:0;}
+.compact-bar .search-wrap{flex:1; min-width:200px;}
+
+/* اخفِ العناصر المكررة التي بقيت خارج المودال */
+.compact-bar .fbtns,
+.compact-bar .export-btn,
+.compact-bar .print-btn,
+.compact-bar .page-size-selector{
+  display:none !important;         /* ✅ مخفية من الشريط، موجودة في المودال */
+}
+     
+/* ═══════════════════════════════════════════════════════════ */
+/* ✅ مودال الإجراءات                                          */
+/* ═══════════════════════════════════════════════════════════ */
+#actionsModal .quick-modal-content{max-width:520px;}
+.actions-section{
+  padding:14px;border-radius:12px;
+  background:var(--gray-50);border:1px solid var(--gray-200);
+  margin-bottom:12px;
+}
+.actions-section h4{
+  font-size:13px;font-weight:800;color:var(--navy);
+  margin-bottom:10px;display:flex;align-items:center;gap:6px;
+}
+.actions-section .row{
+  display:flex;gap:10px;flex-wrap:wrap;align-items:flex-end;
+}
+.actions-section .row .fg{flex:1;min-width:180px;}
+.actions-section select,.actions-section input{
+  width:100%;padding:7px 10px;border:2px solid var(--border);
+  border-radius:8px;font-family:'Cairo',sans-serif;font-size:12px;
+  background:white;color:var(--text);height:36px;
+}
+.actions-section select:focus,.actions-section input:focus{
+  border-color:var(--blue);outline:none;
+}
+.actions-btns{
+  display:flex;gap:8px;flex-wrap:wrap;margin-top:12px;
+}
+.actions-btns .fbtn{
+  flex:1;min-width:100px;justify-content:center;
+  display:inline-flex;align-items:center;gap:4px;
+}
+.actions-btns .export-btn,
+.actions-btns .print-btn{flex:1;min-width:120px;justify-content:center;}
+
+/* ═══════════════════════════════════════════════════════════ */
+/* ✅ إخفاء الشرائط الأصلية                                     */
+/* ═══════════════════════════════════════════════════════════ */
+#customerSelectorBar,
+#filterBarEl{display:none !important;}
+     /* ✅ الشريط في صف واحد */
+.compact-bar{
+  display:flex !important;
+  flex-wrap:nowrap !important;
+  align-items:flex-end;
+  gap:8px;
+  overflow-x:auto;
+}
+.compact-bar .fg{min-width:118px; flex-shrink:0;}
+.compact-bar .search-wrap{flex:1; min-width:180px;}
+.compact-bar .actions-btn{flex-shrink:0;}
+.compact-bar .bar-btns{
+  display:flex; align-items:center; gap:6px; flex-shrink:0;
+}
+.compact-bar .bar-btns .fbtn{height:34px; padding:6px 14px; font-size:11px;}
+.compact-bar .bar-pagesize{
+  display:flex; align-items:center; gap:4px;
+}
+.compact-bar .bar-pagesize label{font-size:11px; font-weight:700; color:var(--gray-500);}
+.compact-bar .bar-pagesize select{
+  padding:4px 8px; border-radius:6px; border:1px solid var(--border); font-size:11px;
+}
    </style>
 </head>
 <body>
@@ -792,92 +911,157 @@
   </div>
 </div>
 
-<div class="customer-selector" id="customerSelectorBar">
-  <label>👥 تصفية حسب العميل/المنفذ:</label>
-  <select id="customerFilterSelect" onchange="onCustomerFilterChange()">
-    <option value="">-- جميع العملاء والمنفذين --</option>
-  </select>
-  <label>🏷️ نشاط الرحلة:</label>
-  <select id="categoryFilterSelect" onchange="onCategoryFilterChange()">
-    <option value="">-- جميع الأنشطة --</option>
-  </select>
-  <button class="clear-cust" onclick="clearAllFilters()">✖️ إلغاء التصفية</button>
-</div>
-
-<div class="filter-bar" id="filterBarEl">
-  <div class="filter-row" style="display:flex; gap:12px; flex-wrap:wrap; align-items:flex-end;">
-    
-    <!-- From Date -->
-    <div class="fg" style="min-width:140px;">
-      <label>From Date</label>
-      <div class="dw">
-        <input type="text" class="fc" id="fFromTxt" placeholder="dd/MMM/yyyy" oninput="onTxt('From')" onblur="onBlur('From')" onclick="hideAll()" style="width:110px;">
-        <button class="cal-btn" onclick="openPick('From', this)">📅</button>
-        <input type="date" class="date-native" id="fFromNat" onchange="onNat('From')">
-      </div>
-      <div class="spin-row" style="display:flex; gap:4px; margin-top:2px;">
-        <button class="spin-btn" onclick="spin('From',-1)" style="flex:1; padding:2px; border:none; border-radius:4px; background:var(--navy); color:white; font-size:9px; cursor:pointer;">-1</button>
-        <button class="spin-btn" onclick="spin('From',1)" style="flex:1; padding:2px; border:none; border-radius:4px; background:var(--navy); color:white; font-size:9px; cursor:pointer;">+1</button>
-      </div>
-      <div class="err-msg" id="errFrom"></div>
+<!-- ✅ شريط الفلاتر المضغوط -->
+<div class="compact-bar" id="compactBar">
+  
+  <!-- From Date -->
+  <div class="fg">
+    <label>From Date</label>
+    <div class="dw">
+      <input type="text" class="fc" id="fFromTxt" placeholder="dd/MMM/yyyy"
+             oninput="onTxt('From')" onblur="onBlur('From')" onclick="hideAll()">
+      <button class="cal-btn" onclick="openPick('From', this)">📅</button>
+      <input type="date" class="date-native" id="fFromNat" onchange="onNat('From')">
     </div>
-
-    <!-- To Date -->
-    <div class="fg" style="min-width:140px;">
-      <label>To Date</label>
-      <div class="dw">
-        <input type="text" class="fc" id="fToTxt" placeholder="dd/MMM/yyyy" oninput="onTxt('To')" onblur="onBlur('To')" onclick="hideAll()" style="width:110px;">
-        <button class="cal-btn" onclick="openPick('To', this)">📅</button>
-        <input type="date" class="date-native" id="fToNat" onchange="onNat('To')">
-      </div>
-      <div class="spin-row" style="display:flex; gap:4px; margin-top:2px;">
-        <button class="spin-btn" onclick="spin('To',-1)" style="flex:1; padding:2px; border:none; border-radius:4px; background:var(--navy); color:white; font-size:9px; cursor:pointer;">-1</button>
-        <button class="spin-btn" onclick="spin('To',1)" style="flex:1; padding:2px; border:none; border-radius:4px; background:var(--navy); color:white; font-size:9px; cursor:pointer;">+1</button>
-      </div>
-      <div class="err-msg" id="errTo"></div>
+    <div class="spin-row">
+      <button class="spin-btn" onclick="spin('From',-1)">-1</button>
+      <button class="spin-btn" onclick="spin('From',1)">+1</button>
     </div>
+    <div class="err-msg" id="errFrom"></div>
+  </div>
 
-    <!-- Search -->
-    <div class="fg" style="flex:1; min-width:200px;">
-      <label>Search</label>
-      <div style="display:flex; align-items:center; gap:8px; width:100%;">
-        <input type="text" class="fc search-fc" id="fSearch" placeholder="🔍 بحث: فاتورة، عميل، رحلة، هاتف، غرفة..." oninput="applyInstantSearch()" style="flex:1; padding:8px 14px; border-radius:20px; background:#f8fafc url(&quot;data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='%2364748b' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Ccircle cx='11' cy='11' r='8'/%3E%3Cpath d='m21 21-4.35-4.35'/%3E%3C/svg%3E&quot;) no-repeat 12px center; background-size:16px; padding-left:36px;">
-        <span class="search-counter" id="searchCounter">📊 <strong id="resultCount">0</strong></span>
-      </div>
+  <!-- To Date -->
+  <div class="fg">
+    <label>To Date</label>
+    <div class="dw">
+      <input type="text" class="fc" id="fToTxt" placeholder="dd/MMM/yyyy"
+             oninput="onTxt('To')" onblur="onBlur('To')" onclick="hideAll()">
+      <button class="cal-btn" onclick="openPick('To', this)">📅</button>
+      <input type="date" class="date-native" id="fToNat" onchange="onNat('To')">
     </div>
+    <div class="spin-row">
+      <button class="spin-btn" onclick="spin('To',-1)">-1</button>
+      <button class="spin-btn" onclick="spin('To',1)">+1</button>
+    </div>
+    <div class="err-msg" id="errTo"></div>
+  </div>
 
-    <!-- Status -->
-    <div class="fg" style="min-width:120px;">
-      <label>Status</label>
-      <select class="fc" id="fState" onchange="apply()" style="min-width:110px; height:34px; padding:6px 10px; border:2px solid var(--border); border-radius:8px; font-size:12px;">
-        <option value="">All Status</option>
-        <option value="pending">⏳ Pending</option>
-        <option value="confirmed">✅ Confirmed</option>
-        <option value="cancel">❌ Cancel</option>
-        <option value="refund">💰 Refund</option>
+  <!-- Search -->
+  <div class="search-wrap">
+    <input type="text" class="fc search-fc" id="fSearch"
+           placeholder="🔍 بحث: فاتورة، عميل، رحلة، هاتف، غرفة..."
+           oninput="applyInstantSearch()">
+    <span class="search-counter" id="searchCounter" title="عدد النتائج المطابقة">
+      📊 <strong id="resultCount">0</strong>
+    </span>
+  </div>
+  <!-- Apply / Reset / عرض -->
+  <div class="bar-btns">
+    <button class="fbtn fbtn-go" onclick="apply()">Apply</button>
+    <button class="fbtn fbtn-rs" onclick="reset()">Reset</button>
+    <div class="bar-pagesize">
+      <label>عرض:</label>
+      <select id="pageSizeSelectBar" onchange="changePageSizeBar()">
+        <option value="20">20</option>
+        <option value="30">30</option>
+        <option value="40">40</option>
+        <option value="50">50</option>
+        <option value="100">100</option>
+        <option value="-1">الكل</option>
       </select>
     </div>
-
-    <!-- Buttons -->
-    <div class="fbtns" style="display:flex; gap:6px; align-items:center; flex-wrap:wrap;">
-      <button class="fbtn fbtn-go" onclick="apply()" style="padding:6px 16px; border:none; border-radius:20px; background:var(--navy); color:var(--gold); font-weight:700; font-size:11px; cursor:pointer;">Apply</button>
-      <button class="fbtn fbtn-rs" onclick="reset()" style="padding:6px 16px; border:none; border-radius:20px; background:#f1f5f9; color:var(--text); font-weight:700; font-size:11px; cursor:pointer;">Reset</button>
-      <div class="page-size-selector" style="display:flex; align-items:center; gap:6px; margin-left:8px;">
-        <label style="font-size:11px; font-weight:700; color:var(--gray-500);">عرض:</label>
-        <select id="pageSizeSelect" onchange="changePageSize()" style="padding:4px 8px; border-radius:6px; border:1px solid var(--border); font-size:11px;">
-          <option value="20">20</option>
-          <option value="30">30</option>
-          <option value="40">40</option>
-          <option value="50">50</option>
-          <option value="100">100</option>
-          <option value="-1">الكل</option>
-        </select>
-      </div>
-      <button class="export-btn" onclick="exportToExcel()" style="background:var(--green); color:white; border:none; border-radius:20px; padding:6px 14px; font-size:11px; font-weight:700; cursor:pointer;">📊 تصدير Excel</button>
-<button class="print-btn" onclick="printBookings()" style="background:var(--orange); color:white; border:none; border-radius:20px; padding:6px 14px; font-size:11px; font-weight:700; cursor:pointer;">🖨️ طباعة</button>
-    </div>
-
   </div>
+  <!-- زر الإجراءات -->
+  <button class="actions-btn" onclick="openActionsModal()">
+    ⚙️ إجراءات
+    <span class="badge" id="activeFiltersBadge" style="display:none;">0</span>
+  </button>
+</div>
+
+<!-- ✅ مودال الإجراءات -->
+<div id="actionsModal" class="quick-modal">
+  <div class="quick-modal-content">
+    <div class="quick-modal-header">
+      <span>⚙️ الفلاتر والإجراءات</span>
+      <span class="quick-modal-close" onclick="closeActionsModal()">&times;</span>
+    </div>
+    <div>
+
+      <!-- التصفية -->
+      <div class="actions-section">
+        <h4>👥 تصفية</h4>
+        <div class="row">
+          <div class="fg">
+            <label>العميل / المنفذ</label>
+            <select id="customerFilterSelect" onchange="onCustomerFilterChange()">
+              <option value="">-- جميع العملاء والمنفذين --</option>
+            </select>
+          </div>
+        </div>
+        <div class="row" style="margin-top:8px;">
+          <div class="fg">
+            <label>نشاط الرحلة</label>
+            <select id="categoryFilterSelect" onchange="onCategoryFilterChange()">
+              <option value="">-- جميع الأنشطة --</option>
+            </select>
+          </div>
+        </div>
+        <div class="actions-btns" style="margin-top:8px;">
+          <button class="fbtn fbtn-rs" onclick="clearAllFilters()">✖️ إلغاء التصفية</button>
+        </div>
+      </div>
+
+      <!-- الحالة -->
+      <div class="actions-section">
+        <h4>📌 الحالة</h4>
+        <div class="row">
+          <div class="fg">
+            <label>Status</label>
+            <select id="fState" onchange="apply()">
+              <option value="">All Status</option>
+              <option value="pending">⏳ Pending</option>
+              <option value="confirmed">✅ Confirmed</option>
+              <option value="cancel">❌ Cancel</option>
+              <option value="refund">💰 Refund</option>
+            </select>
+          </div>
+        </div>
+      </div>
+
+      <!-- التطبيق والعدد -->
+      <div class="actions-section">
+        <h4>🔢 العرض</h4>
+        <div class="row">
+          <div class="fg">
+            <label>عدد الصفوف</label>
+            <select id="pageSizeSelect" onchange="changePageSize()">
+              <option value="20">20</option>
+              <option value="30">30</option>
+              <option value="40">40</option>
+              <option value="50">50</option>
+              <option value="100">100</option>
+              <option value="-1">الكل</option>
+            </select>
+          </div>
+        </div>
+        <div class="actions-btns" style="margin-top:10px;">
+          <button class="fbtn fbtn-go" onclick="apply(); closeActionsModal();">✅ Apply</button>
+          <button class="fbtn fbtn-rs" onclick="reset(); closeActionsModal();">🔄 Reset</button>
+        </div>
+      </div>
+
+      <!-- التصدير والطباعة -->
+      <div class="actions-section">
+        <h4>📤 التصدير</h4>
+        <div class="actions-btns">
+          <button class="export-btn" onclick="exportToExcel()">📊 تصدير Excel</button>
+          <button class="print-btn" onclick="printBookings()">🖨️ طباعة</button>
+        </div>
+      </div>
+
+    </div>
+  </div>
+ 
 </div>
 <div class="tbl-wrap" id="tblWrap" onclick="hideAll()">
   <div id="tblCont"><div class="loader-wrap"><div class="spinner"></div>Loading...</div></div>
@@ -901,7 +1085,6 @@
     <div id="quickModalBody"></div>
   </div>
 </div>
-
 <div id="collectionModal" class="quick-modal">
   <div class="quick-modal-content">
     <div class="quick-modal-header">
@@ -1022,26 +1205,21 @@ function formatPhoneNumber(phone) {
 /* ===== FIX 1: Dynamic sticky offset calculation ===== */
 function updateStickyOffsets() {
   const header = document.getElementById('mainHeader');
-  const custBar = document.getElementById('customerSelectorBar');
-  const filterBar = document.getElementById('filterBarEl');
+  const compactBar = document.getElementById('compactBar');
   const headerH = header ? header.offsetHeight : 0;
-  const custBarH = custBar ? custBar.offsetHeight : 0;
-  const filterBarH = filterBar ? filterBar.offsetHeight : 0;
-  if (custBar) custBar.style.top = headerH + 'px';
-  if (filterBar) filterBar.style.top = (headerH + custBarH) + 'px';
-  const theadTop = headerH + custBarH + filterBarH + 2;
-  const thead = document.querySelector('#tblCont thead');
-  if (thead) {
-    thead.style.top = theadTop + 'px';
-  }
+  const compactH = compactBar ? compactBar.offsetHeight : 0;
   
-  const ths = document.querySelectorAll('#tblCont thead th');
-  ths.forEach(th => { 
+  if (compactBar) compactBar.style.top = headerH + 'px';
+  
+  const theadTop = headerH + compactH + 2;
+  const thead = document.querySelector('#tblCont thead');
+  if (thead) thead.style.top = theadTop + 'px';
+  
+  document.querySelectorAll('#tblCont thead th').forEach(th => {
     th.style.top = theadTop + 'px';
   });
-
   return theadTop;
-}  // <-- هذا القوس مهم جداً!
+}
 
 // Re-run after any render and on resize
 
@@ -1082,20 +1260,16 @@ function changePageSize() {
   renderTable();
   renderPag();
 }
+  
 function updateTblWrapHeight() {
   const tblWrap = document.getElementById('tblWrap');
   if (!tblWrap) return;
-  
   const header = document.getElementById('mainHeader');
-  const custBar = document.getElementById('customerSelectorBar');
-  const filterBar = document.getElementById('filterBarEl');
-  
+  const compactBar = document.getElementById('compactBar');
   const headerH = header ? header.offsetHeight : 0;
-  const custBarH = custBar ? custBar.offsetHeight : 0;
-  const filterBarH = filterBar ? filterBar.offsetHeight : 0;
-  
-  const totalOffset = headerH + custBarH + filterBarH + 10;
-  // لا نغير maxHeight لأننا نستخدم CSS ثابت
+  const compactH = compactBar ? compactBar.offsetHeight : 0;
+  const totalOffset = headerH + compactH + 10;
+  // اختياري: اضبط max-height ديناميكياً
   // tblWrap.style.maxHeight = `calc(100vh - ${totalOffset}px)`;
 }
 
@@ -1219,12 +1393,14 @@ function onCustomerFilterChange() {
   const val = document.getElementById('customerFilterSelect').value;
   if (!val) selectedCustomerFilter = null;
   else { const parts = val.split('|'); selectedCustomerFilter = { type: parts[0], name: parts[1] }; }
+ updateActiveFiltersBadge();
   applyCombinedFilter();
 }
 
 function onCategoryFilterChange() {
   const val = document.getElementById('categoryFilterSelect').value;
   selectedCategoryFilter = val || null;
+  updateActiveFiltersBadge();
   applyCombinedFilter();
 }
 
@@ -1233,9 +1409,9 @@ function clearAllFilters() {
   document.getElementById('categoryFilterSelect').value = '';
   selectedCustomerFilter = null;
   selectedCategoryFilter = null;
+  updateActiveFiltersBadge();
   applyCombinedFilter();
 }
-
 function applyCombinedFilter() {
   let filtered = [...allInv];
   if (selectedCustomerFilter) {
@@ -2704,7 +2880,46 @@ async function handlePDFView(voucherNo) {
     await requestRegeneratePDF(voucherNo, invoice);
   }
 }
+function changePageSizeBar() {
+  const barSel = document.getElementById('pageSizeSelectBar');
+  const modalSel = document.getElementById('pageSizeSelect');
+  if (!barSel) return;
+  if (modalSel) modalSel.value = barSel.value;
+  changePageSize();
+}
+// مزامنة عكسية عند التغيير من المودال
+document.addEventListener('DOMContentLoaded', () => {
+  const modalSel = document.getElementById('pageSizeSelect');
+  const barSel = document.getElementById('pageSizeSelectBar');
+  if (modalSel && barSel) {
+    modalSel.addEventListener('change', () => { barSel.value = modalSel.value; });
+  }
+});
+  /* ═══════════════════════════════════════════════════════════ */
+/* ✅ مودال الإجراءات                                          */
+/* ═══════════════════════════════════════════════════════════ */
+function openActionsModal() {
+  document.getElementById('actionsModal').classList.add('open');
+  updateActiveFiltersBadge();
+}
+function closeActionsModal() {
+  document.getElementById('actionsModal').classList.remove('open');
+}
 
+function updateActiveFiltersBadge() {
+  const badge = document.getElementById('activeFiltersBadge');
+  if (!badge) return;
+  let count = 0;
+  if (document.getElementById('customerFilterSelect')?.value) count++;
+  if (document.getElementById('categoryFilterSelect')?.value) count++;
+  if (document.getElementById('fState')?.value) count++;
+  if (count > 0) {
+    badge.textContent = count;
+    badge.style.display = 'inline-block';
+  } else {
+    badge.style.display = 'none';
+  }
+}
 async function requestRegeneratePDF(voucherNo, invoice) {
   try {
     const user = (typeof Session !== 'undefined' && Session.getUser) ? Session.getUser() : currentUser;
