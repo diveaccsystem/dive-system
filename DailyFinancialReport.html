@@ -360,7 +360,37 @@
         }
         html += `</div></div>`;
       }
+          // 7.5. قادة اللنشات (Water Sports)
+      if (cs.waterSportsLE > 0) {
+        html += `<div class="section" style="background:#f0fdf4; border-color:#bbf7d0;">
+          <div class="section-title" style="color:#166534; border-color:#bbf7d0;" onclick="toggleSection('secWaterSports')">7.5. قادة اللنشات (Water Sports) ▼</div>
+          <div class="summary-row bold"><span>إجمالي عمولات قادة اللنشات</span> <span class="negative">${fmt(cs.waterSportsLE)} LE</span></div>
+          
+          <div id="secWaterSports" class="details-table">`;
 
+        if (cs.waterSportsList && cs.waterSportsList.length > 0) {
+          html += `<table>
+              <thead><tr>
+                <th>التاريخ</th><th>الفاتورة</th><th>اللنش</th>
+                <th>القائد</th><th>البحري</th><th>العمولة LE</th>
+              </tr></thead>
+              <tbody>`;
+          cs.waterSportsList.forEach(w => {
+            html += `<tr>
+              <td>${w.date}</td>
+              <td>${w.voucherNo}</td>
+              <td>${w.boatName || '—'}</td>
+              <td>${w.captainName || '—'}</td>
+              <td>${w.sailorName || '—'}</td>
+              <td class="negative">${fmt(w.commission)}</td>
+            </tr>`;
+          });
+          html += `</tbody></table>`;
+        } else {
+          html += `<div class="empty-state">لا توجد عمولات Water Sports مسجلة في هذه الفترة.</div>`;
+        }
+        html += `</div></div>`;
+      }
       // 8. المصروفات التشغيلية
       if (cs.operational.totalLE > 0) {
         html += `<div class="section"><div class="section-title">8. المصروفات التشغيلية والإيجارات</div>
@@ -413,13 +443,13 @@
         options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { position: 'bottom' } } }
       });
 
-      new Chart(document.getElementById('chartCosts'), {
+        new Chart(document.getElementById('chartCosts'), {
         type: 'doughnut',
         data: {
-          labels: ['سيارات', 'مدربين', 'منفذين', 'موظفين', 'تشغيلية'],
+          labels: ['سيارات', 'مدربين', 'منفذين', 'موظفين', 'Water Sports', 'تشغيلية'],
           datasets: [{
-            data: [cs.vehiclesLE, cs.instructorsLE, cs.externalTripsLE, cs.staffCostsLE, cs.operational.totalLE],
-            backgroundColor: ['#ef4444', '#dc2626', '#f97316', '#a855f7', '#6366f1']
+            data: [cs.vehiclesLE, cs.instructorsLE, cs.externalTripsLE, cs.staffCostsLE, cs.waterSportsLE, cs.operational.totalLE],
+            backgroundColor: ['#ef4444', '#dc2626', '#f97316', '#a855f7', '#16a34a', '#6366f1']
           }]
         },
         options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { position: 'bottom' } } }
@@ -448,6 +478,7 @@
       csv += `منفذين,${r.costs.externalTripsLE}\n`;
       csv += `موظفين,${r.costs.staffCostsLE}\n`;
       csv += `تشغيلية,${r.costs.operational.totalLE}\n`;
+      csv += `قادة اللنشات (Water Sports),${r.costs.waterSportsLE}\n`;
       csv += `استردادات,${r.costs.refunds.totalLE}\n`;
       
       const blob = new Blob([csv], { type: 'text/csv;charset=utf-8' });
