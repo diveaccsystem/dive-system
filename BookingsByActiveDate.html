@@ -822,7 +822,24 @@
   font-size:10px;font-weight:900;
   padding:1px 6px;border-radius:10px;
 }
+.compact-bar{
+  display:flex !important;
+  flex-wrap:nowrap !important;     /* ✅ يمنع النزول لسطر جديد */
+  align-items:flex-end;
+  gap:10px;
+  overflow-x:auto;                 /* ✅ لو ضاقت الشاشة يمرر أفقياً */
+}
+/* اجعل حقول التاريخ أصغر قليلاً */
+.compact-bar .fg{min-width:120px; flex-shrink:0;}
+.compact-bar .search-wrap{flex:1; min-width:200px;}
 
+/* اخفِ العناصر المكررة التي بقيت خارج المودال */
+.compact-bar .fbtns,
+.compact-bar .export-btn,
+.compact-bar .print-btn,
+.compact-bar .page-size-selector{
+  display:none !important;         /* ✅ مخفية من الشريط، موجودة في المودال */
+}
 /* ═══════════════════════════════════════════════════════════ */
 /* ✅ مودال الإجراءات                                          */
 /* ═══════════════════════════════════════════════════════════ */
@@ -1010,27 +1027,7 @@
 
     </div>
   </div>
-</div>
-    <!-- Buttons -->
-    <div class="fbtns" style="display:flex; gap:6px; align-items:center; flex-wrap:wrap;">
-      <button class="fbtn fbtn-go" onclick="apply()" style="padding:6px 16px; border:none; border-radius:20px; background:var(--navy); color:var(--gold); font-weight:700; font-size:11px; cursor:pointer;">Apply</button>
-      <button class="fbtn fbtn-rs" onclick="reset()" style="padding:6px 16px; border:none; border-radius:20px; background:#f1f5f9; color:var(--text); font-weight:700; font-size:11px; cursor:pointer;">Reset</button>
-      <div class="page-size-selector" style="display:flex; align-items:center; gap:6px; margin-left:8px;">
-        <label style="font-size:11px; font-weight:700; color:var(--gray-500);">عرض:</label>
-        <select id="pageSizeSelect" onchange="changePageSize()" style="padding:4px 8px; border-radius:6px; border:1px solid var(--border); font-size:11px;">
-          <option value="20">20</option>
-          <option value="30">30</option>
-          <option value="40">40</option>
-          <option value="50">50</option>
-          <option value="100">100</option>
-          <option value="-1">الكل</option>
-        </select>
-      </div>
-      <button class="export-btn" onclick="exportToExcel()" style="background:var(--green); color:white; border:none; border-radius:20px; padding:6px 14px; font-size:11px; font-weight:700; cursor:pointer;">📊 تصدير Excel</button>
-<button class="print-btn" onclick="printBookings()" style="background:var(--orange); color:white; border:none; border-radius:20px; padding:6px 14px; font-size:11px; font-weight:700; cursor:pointer;">🖨️ طباعة</button>
-    </div>
-
-  </div>
+ 
 </div>
 <div class="tbl-wrap" id="tblWrap" onclick="hideAll()">
   <div id="tblCont"><div class="loader-wrap"><div class="spinner"></div>Loading...</div></div>
