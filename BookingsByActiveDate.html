@@ -840,6 +840,7 @@
 .compact-bar .page-size-selector{
   display:none !important;         /* ✅ مخفية من الشريط، موجودة في المودال */
 }
+     
 /* ═══════════════════════════════════════════════════════════ */
 /* ✅ مودال الإجراءات                                          */
 /* ═══════════════════════════════════════════════════════════ */
@@ -880,6 +881,28 @@
 /* ═══════════════════════════════════════════════════════════ */
 #customerSelectorBar,
 #filterBarEl{display:none !important;}
+     /* ✅ الشريط في صف واحد */
+.compact-bar{
+  display:flex !important;
+  flex-wrap:nowrap !important;
+  align-items:flex-end;
+  gap:8px;
+  overflow-x:auto;
+}
+.compact-bar .fg{min-width:118px; flex-shrink:0;}
+.compact-bar .search-wrap{flex:1; min-width:180px;}
+.compact-bar .actions-btn{flex-shrink:0;}
+.compact-bar .bar-btns{
+  display:flex; align-items:center; gap:6px; flex-shrink:0;
+}
+.compact-bar .bar-btns .fbtn{height:34px; padding:6px 14px; font-size:11px;}
+.compact-bar .bar-pagesize{
+  display:flex; align-items:center; gap:4px;
+}
+.compact-bar .bar-pagesize label{font-size:11px; font-weight:700; color:var(--gray-500);}
+.compact-bar .bar-pagesize select{
+  padding:4px 8px; border-radius:6px; border:1px solid var(--border); font-size:11px;
+}
   </style>
 </head>
 <body>
@@ -936,7 +959,22 @@
       📊 <strong id="resultCount">0</strong>
     </span>
   </div>
-
+  <!-- Apply / Reset / عرض -->
+  <div class="bar-btns">
+    <button class="fbtn fbtn-go" onclick="apply()">Apply</button>
+    <button class="fbtn fbtn-rs" onclick="reset()">Reset</button>
+    <div class="bar-pagesize">
+      <label>عرض:</label>
+      <select id="pageSizeSelectBar" onchange="changePageSizeBar()">
+        <option value="20">20</option>
+        <option value="30">30</option>
+        <option value="40">40</option>
+        <option value="50">50</option>
+        <option value="100">100</option>
+        <option value="-1">الكل</option>
+      </select>
+    </div>
+  </div>
   <!-- زر الإجراءات -->
   <button class="actions-btn" onclick="openActionsModal()">
     ⚙️ إجراءات
@@ -2864,6 +2902,21 @@ function updateActiveFiltersBadge() {
     badge.style.display = 'none';
   }
 }
+  function changePageSizeBar() {
+  const barSel = document.getElementById('pageSizeSelectBar');
+  const modalSel = document.getElementById('pageSizeSelect');
+  if (!barSel) return;
+  if (modalSel) modalSel.value = barSel.value;
+  changePageSize();
+}
+// مزامنة عكسية عند التغيير من المودال
+document.addEventListener('DOMContentLoaded', () => {
+  const modalSel = document.getElementById('pageSizeSelect');
+  const barSel = document.getElementById('pageSizeSelectBar');
+  if (modalSel && barSel) {
+    modalSel.addEventListener('change', () => { barSel.value = modalSel.value; });
+  }
+});
 // ═══════════════════════════════════════════════════════════════════
 // 📄 دوال عرض وإعادة إنشاء الـ PDF بذكاء
 // ═══════════════════════════════════════════════════════════════════
