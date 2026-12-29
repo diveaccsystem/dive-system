@@ -303,7 +303,14 @@
     <label>🔍 Search</label>
     <input type="text" class="fc" id="filterSearch" placeholder="Voucher / Guest / Hotel..." oninput="applySearch()">
   </div>
-
+  
+  <div class="fg">
+    <label>🏝️ الرحلة</label>
+    <select class="fc" id="filterTrip" onchange="loadReport()">
+      <option value="">كل الرحلات</option>
+    </select>
+  </div>
+  
   <button class="btn btn-go" onclick="loadReport()">📊 Show Report</button>
   <button class="btn btn-reset" onclick="resetFilters()">🔄 Reset</button>
 
@@ -1014,11 +1021,12 @@ async function loadReport() {
   document.getElementById('summaryStrip').style.display = 'none';
   
   try {
-    const invoices = await gas('getInvoicesByDateRangeOnly', {
+        const invoices = await gas('getInvoicesByDateRangeOnly', {
       fromDate: fromDateStr,
       toDate: toDateStr,
       centerName: currentUser?.centerName || '',
-      branchName: document.getElementById('filterBranch').value || ''
+      branchName: document.getElementById('filterBranch').value || '',
+      tripFilter: document.getElementById('filterTrip')?.value || ''
     });
     
     if (!Array.isArray(invoices) || !invoices.length) {
@@ -1431,7 +1439,18 @@ async function saveDailyVehiclesPlan() {
     if (saveBtn) { saveBtn.disabled = false; saveBtn.textContent = '✅ حفظ الخطة'; }
   }
 }
-
+async function populateTripFilterDropdown() {
+  try {
+    const res = await gas('getAllTrips', { centerName: currentUser?.centerName });
+    const trips = Array.isArray(res) ? res : (res?.data || []);
+    const sel = document.getElementById('filterTrip');
+    if (!sel) return;
+    const cur = sel.value;
+    sel.innerHTML = '<option value="">كل الرحلات</option>' +
+      trips.map(t => `<option value="${escHtml(t.name || t.TripName || t)}">${escHtml(t.name || t.TripName || t)}</option>`).join('');
+    sel.value = cur;
+  } catch(e) { console.warn('populateTripFilterDropdown:', e); }
+}
 // ============================================================
 // ASSIGN VEHICLES MODAL (For Invoice)
 // ============================================================
@@ -1802,9 +1821,10 @@ function updateDailyPlanButton() {
 // BUILD BENEFICIARIES
 // ============================================================
 async function buildBeneficiaries() {
-  beneficiariesData = { vehicles: [], logistics: [], boats: [], instructors: [], helpers: [], photographers: [], suppliers: [], customers: [] };
+  beneficiariesData = { vehicles: [], logistics: [], boats: [], instructors: [], helpers: [], photographers: [], suppliers: [], customers: [], waterSports: [] };
   vehiclesMap = {}; logisticsVehiclesMap = {}; boatsMap = {}; instructorsMap = {};
-  
+  const wsGroups = new Map();   // ✅ جديد
+
   try {
     if (cachedVehicles.length === 0) {
       cachedVehicles = await gas('getVehicles', { centerName: currentUser?.centerName }) || [];
@@ -1815,27 +1835,27 @@ async function buildBeneficiaries() {
       else if (v.usageType === 'luggage') logisticsVehiclesMap[v.id] = { ...v, phone };
     });
   } catch(e) {}
-  
+
   try {
     if (cachedBoats.length === 0) {
       cachedBoats = await gas('getBoats', { centerName: currentUser?.centerName }) || [];
     }
     cachedBoats.forEach(b => { boatsMap[b.id] = { ...b, phone: formatPhoneAsText(b.captainPhone || '') }; });
   } catch(e) {}
-  
+
   try {
     if (cachedInstructors.length === 0) {
       cachedInstructors = await gas('getInstructors', { centerName: currentUser?.centerName }) || [];
     }
     cachedInstructors.forEach(i => { instructorsMap[i.id] = { ...i, phone: formatPhoneAsText(i.phone || '') }; });
   } catch(e) {}
-  
+
   let suppliersCustomersMap = {};
   try {
     const list = await gas('getAllSuppliersCustomers', { centerName: currentUser?.centerName });
     if (Array.isArray(list)) list.forEach(s => { suppliersCustomersMap[s.customerName] = s; });
   } catch(e) {}
-  
+
   const fromDate = document.getElementById('filterFromDate').value;
   let logisticsRecords = [];
   try {
@@ -1843,9 +1863,9 @@ async function buildBeneficiaries() {
     const res2 = await gas('getLogisticsRecords', { date: targetDate, centerName: currentUser?.centerName });
     if (res2?.success && Array.isArray(res2.data)) logisticsRecords = res2.data;
   } catch(e) {}
-  
+
   const vGroups = new Map(), lgGroups = new Map(), bGroups = new Map(), iGroups = new Map(), hGroups = new Map(), pGroups = new Map(), sGroups = new Map(), cGroups = new Map();
-  
+
   for (const tripName in groupedTrips) {
     for (const inv of groupedTrips[tripName]) {
       let vData = [];
@@ -1857,7 +1877,7 @@ async function buildBeneficiaries() {
         if (!e.invoices.find(x => x.voucherNo === inv.voucherNo)) e.invoices.push(inv);
         e.totalPax += (parseInt(v.adults)||0) + (parseInt(v.children)||0);
       });
-      
+
       let bData = [];
       try { bData = JSON.parse(inv.BoatsUsed || '[]'); } catch(e) {}
       bData.forEach(b => {
@@ -1867,7 +1887,7 @@ async function buildBeneficiaries() {
         if (!e.invoices.find(x => x.voucherNo === inv.voucherNo)) e.invoices.push(inv);
         e.totalPax += (parseInt(b.adults)||0) + (parseInt(b.children)||0) + (parseInt(b.infants)||0);
       });
-      
+
       let iData = [];
       try { iData = JSON.parse(inv.InstructorsExecution || '[]'); } catch(e) {}
       iData.forEach(ie => {
@@ -1881,23 +1901,46 @@ async function buildBeneficiaries() {
         const e = map.get(ie.instructorId);
         if (!e.invoices.find(x => x.voucherNo === inv.voucherNo)) e.invoices.push(inv);
       });
-      
+
       const sup = (inv.supplier || '').toString().trim();
       if (sup) {
         if (!sGroups.has(sup)) sGroups.set(sup, { id: sup, invoices: [] });
         const e = sGroups.get(sup);
         if (!e.invoices.find(x => x.voucherNo === inv.voucherNo)) e.invoices.push(inv);
       }
-      
+
       const cus = (inv.customer || '').toString().trim();
       if (cus) {
         if (!cGroups.has(cus)) cGroups.set(cus, { id: cus, invoices: [] });
         const e = cGroups.get(cus);
         if (!e.invoices.find(x => x.voucherNo === inv.voucherNo)) e.invoices.push(inv);
       }
+
+      // ✅ Water Sports (جديد)
+      let wsData = {};
+      try { wsData = JSON.parse(inv.WaterSports_Execution || '{}'); } catch(e) {}
+      const wsBoats = wsData.boats || [];
+      wsBoats.forEach(b => {
+        if (!b.captainId) return;
+        if (!wsGroups.has(b.captainId)) {
+          wsGroups.set(b.captainId, {
+            id: b.captainId,
+            name: b.captainName || b.captainId,
+            invoices: [],
+            totalCommission: 0,
+            boatNames: new Set(),
+            itemsCount: 0
+          });
+        }
+        const e = wsGroups.get(b.captainId);
+        if (!e.invoices.find(x => x.voucherNo === inv.voucherNo)) e.invoices.push(inv);
+        e.totalCommission += parseFloat(b.boatCommission) || 0;
+        if (b.boatName || b.boatId) e.boatNames.add(b.boatName || b.boatId);
+        e.itemsCount += (b.items || []).length;
+      });
     }
   }
-  
+
   logisticsRecords.forEach(r => {
     const vId = r.VehicleID || r.vehicleId;
     if (!vId) return;
@@ -1907,45 +1950,54 @@ async function buildBeneficiaries() {
     e.totalGo += parseInt(r.GoCount || r.goCount) || 0;
     e.totalRet += parseInt(r.ReturnCount || r.returnCount) || 0;
   });
-  
+
   beneficiariesData.vehicles = Array.from(vGroups.values()).map(e => {
     const v = vehiclesMap[e.id] || {};
     return { ...e, name: v.driverName || e.id, phone: v.phone || '', licensePlate: v.licensePlate || '', capacity: v.capacity || 0 };
   });
-  
+
   beneficiariesData.logistics = Array.from(lgGroups.values()).map(e => {
     const v = logisticsVehiclesMap[e.id] || {};
     return { ...e, name: v.driverName || e.id, phone: v.phone || '', licensePlate: v.licensePlate || '', capacity: v.capacity || 0 };
   });
-  
+
   beneficiariesData.boats = Array.from(bGroups.values()).map(e => {
     const b = boatsMap[e.id] || {};
     return { ...e, name: b.name || e.id, phone: b.phone || '', captainName: b.captainName || '', capacity: b.capacity || 0 };
   });
-  
+
   beneficiariesData.instructors = Array.from(iGroups.values()).map(e => {
     const i = instructorsMap[e.id] || {};
     return { ...e, name: i.name || e.id, phone: i.phone || '', role: i.role || 'Instructor' };
   });
-  
+
   beneficiariesData.helpers = Array.from(hGroups.values()).map(e => {
     const h = instructorsMap[e.id] || {};
     return { ...e, name: h.name || e.id, phone: h.phone || '', role: 'Helper' };
   });
-  
+
   beneficiariesData.photographers = Array.from(pGroups.values()).map(e => {
     const p = instructorsMap[e.id] || {};
     return { ...e, name: p.name || e.id, phone: p.phone || '', role: 'Photographer' };
   });
-  
+
   beneficiariesData.suppliers = Array.from(sGroups.values()).map(e => {
     const s = suppliersCustomersMap[e.id] || {};
     return { ...e, name: e.id, phone: formatPhoneAsText(s.phone || ''), category: s.category || '' };
   });
-  
+
   beneficiariesData.customers = Array.from(cGroups.values()).map(e => {
     const c = suppliersCustomersMap[e.id] || {};
     return { ...e, name: e.id, phone: formatPhoneAsText(c.phone || ''), category: c.category || '' };
+  });
+
+  // ✅ Water Sports (جديد)
+  beneficiariesData.waterSports = Array.from(wsGroups.values()).map(e => {
+    return {
+      ...e,
+      boatNames: Array.from(e.boatNames),
+      phone: ''
+    };
   });
 }
 
@@ -1970,6 +2022,7 @@ function renderBeneficiaries() {
   if (beneficiariesData.photographers.length > 0) html += renderBeneficiarySection('photographers', '📸', 'المصورين', beneficiariesData.photographers);
   if (beneficiariesData.suppliers.length > 0) html += renderBeneficiarySection('suppliers', '🏢', 'المنفذين', beneficiariesData.suppliers);
   if (beneficiariesData.customers.length > 0) html += renderBeneficiarySection('customers', '👤', 'العملاء', beneficiariesData.customers);
+  if (beneficiariesData.waterSports.length > 0) html += renderBeneficiarySection('waterSports', '🚤', 'قادة اللنشات (Water Sports)', beneficiariesData.waterSports);
   
   container.innerHTML = html;
 }
@@ -1997,6 +2050,7 @@ function renderBeneficiarySection(key, icon, label, items) {
     html += `<div class="beneficiary-stats">`;
     if (item.invoices) html += `<span class="badge badge-green">🧾 ${item.invoices.length}</span>`;
     if (item.totalPax) html += `<span class="badge badge-blue">👥 ${item.totalPax}</span>`;
+    if (item.totalCommission) html += `<span class="badge badge-orange">💰 ${item.totalCommission.toFixed(2)} LE</span>`;
     if (item.records) html += `<span class="badge badge-orange">📋 ${item.records.length}</span>`;
     if (hasPhone) html += `<button class="action-btn send-wa" onclick="event.stopPropagation(); sendWhatsAppTo('${escHtml(uniqueKey)}', '${key}')" style="padding:4px 10px;font-size:11px;">📱</button>`;
     html += `</div>`;
@@ -2012,6 +2066,37 @@ function renderBeneficiarySection(key, icon, label, items) {
 }
 
 function renderBeneficiaryTable(item, key) {
+    if (key === 'waterSports') {
+    let h = '<table class="tbl" style="min-width:800px;"><thead><tr>';
+    h += '<th>#</th><th>Voucher</th><th>Active Date</th><th>Time</th><th>Trip</th><th>Guest</th><th>Hotel</th><th>Boat</th><th>Commission</th>';
+    h += '</tr></thead><tbody>';
+    
+    let totalComm = 0;
+    item.invoices.forEach((inv, i) => {
+      // استخرج عمولة هذا القائد في هذه الفاتورة
+      let wsExec = [];
+      try { wsExec = JSON.parse(inv.WaterSports_Execution || '{}'); } catch(e) {}
+      const boats = wsExec.boats || [];
+      const myBoat = boats.find(b => b.captainId === item.id);
+      const comm = myBoat ? parseFloat(myBoat.boatCommission) || 0 : 0;
+      totalComm += comm;
+      
+      h += `<tr>
+        <td>${i+1}</td>
+        <td>${escHtml(inv.voucherNo||'')}</td>
+        <td>${escHtml(inv.activeDate||'')}</td>
+        <td>${escHtml(fmtTime(inv.time))}</td>
+        <td>${escHtml(inv.trip||'')}</td>
+        <td>${escHtml(inv.guestName||'')}</td>
+        <td>${escHtml(inv.hotel||'')} / ${escHtml(inv.roomNo||'')}</td>
+        <td>${escHtml(myBoat?.boatName || myBoat?.boatId || '—')}</td>
+        <td class="num-col">${comm.toFixed(2)} LE</td>
+      </tr>`;
+    });
+    h += `<tr style="background:#f1f5f9;font-weight:700;"><td colspan="8">الإجمالي</td><td class="num-col">${totalComm.toFixed(2)} LE</td></tr>`;
+    h += '</tbody></table>';
+    return h;
+  }
   if (key === 'logistics' && item.records) {
     let h = '<table class="tbl" style="min-width:600px;"><thead><tr>';
     h += '<th>#</th><th>Date</th><th>Trip</th><th>Go</th><th>Return</th><th>Total</th>';
@@ -2201,6 +2286,7 @@ function renderManager() {
   html += `<div class="total-card"><div class="total-val">${beneficiariesData.vehicles.length}</div><div class="total-lbl">🚗 سيارات</div></div>`;
   html += `<div class="total-card"><div class="total-val">${beneficiariesData.boats.length}</div><div class="total-lbl">⛵ مراكب</div></div>`;
   html += `<div class="total-card"><div class="total-val">${beneficiariesData.instructors.length}</div><div class="total-lbl">👨‍🏫 مدربين</div></div>`;
+  html += `<div class="total-card"><div class="total-val">${beneficiariesData.waterSports.length}</div><div class="total-lbl">🚤 قادة اللنشات</div></div>`;
   html += `<div class="total-card"><div class="total-val">${beneficiariesData.logistics.length}</div><div class="total-lbl">🚛 لوجستيات</div></div>`;
   html += '</div></div>';
   
@@ -2221,10 +2307,33 @@ function renderManager() {
     beneficiariesData.boats.forEach(b => { html += renderManagerBoatCard(b); });
     html += '</div></div>';
   }
-  
+    if (beneficiariesData.waterSports.length > 0) {
+    html += '<div class="section-group"><div class="section-header"><span class="section-header-icon">🚤</span><span>━━━ قادة اللنشات (Water Sports) ━━━</span><span class="section-header-count">' + beneficiariesData.waterSports.length + '</span></div><div class="section-body">';
+    beneficiariesData.waterSports.forEach(w => { html += renderManagerWaterSportsCard(w); });
+    html += '</div></div>';
+  }
   container.innerHTML = html;
 }
-
+function renderManagerWaterSportsCard(w) {
+  let html = `<div class="manager-card" style="border-color:var(--teal);">`;
+  html += `<div class="manager-card-header"><div>🚤 ${escHtml(w.name)}</div>`;
+  html += `<div style="font-size:12px;display:flex;gap:12px;flex-wrap:wrap;">`;
+  if (w.boatNames && w.boatNames.length) html += `<span>⛵ ${escHtml(w.boatNames.join(', '))}</span>`;
+  if (w.totalCommission) html += `<span>💰 ${w.totalCommission.toFixed(2)} LE</span>`;
+  html += `</div></div>`;
+  html += `<div class="manager-card-body">`;
+  html += `<table class="manager-inv-table"><thead><tr><th>#</th><th>Time</th><th>Voucher</th><th>Trip</th><th>Hotel</th><th>Pax</th><th>Commission</th></tr></thead><tbody>`;
+  w.invoices.forEach((inv, i) => {
+    const pax = (parseInt(inv.adultCount)||0) + (parseInt(inv.childCount)||0) + (parseInt(inv.infantCount)||0);
+    let wsExec = {};
+    try { wsExec = JSON.parse(inv.WaterSports_Execution || '{}'); } catch(e) {}
+    const myBoat = (wsExec.boats || []).find(b => b.captainId === w.id);
+    const comm = myBoat ? parseFloat(myBoat.boatCommission) || 0 : 0;
+    html += `<tr><td>${i+1}</td><td class="time-col">${escHtml(inv.time||'—')}</td><td>${escHtml(inv.voucherNo||'')}</td><td>${escHtml(inv.trip||'')}</td><td>${escHtml(inv.hotel||'')}</td><td>${pax}</td><td class="num-col">${comm.toFixed(2)} LE</td></tr>`;
+  });
+  html += '</tbody></table></div></div>';
+  return html;
+}
 function renderManagerVehicleCard(v, kind) {
   const isLog = kind === 'logistics';
   const cls = isLog ? 'vehicle-logistics-card' : 'vehicle-card';
@@ -2569,7 +2678,7 @@ function resetFilters() {
   document.getElementById('filterToDate').value = today.toISOString().split('T')[0];
   document.getElementById('filterBranch').value = '';
   document.getElementById('filterSearch').value = '';
-  
+  document.getElementById('filterTrip').value = ''; 
   clearTripItemsCache();
   clearVehicleCache();
   loadReport();
@@ -2624,8 +2733,9 @@ document.addEventListener('DOMContentLoaded', async function() {
   document.getElementById('filterToDate').value = today.toISOString().split('T')[0];
   document.getElementById('filterFromDate').value = weekAgo.toISOString().split('T')[0];
   
-  await loadTripCategories();
+   await loadTripCategories();
   await loadBranches();
+  await populateTripFilterDropdown();
   await loadReport();
   
   document.getElementById('filterFromDate')?.addEventListener('change', updateDailyPlanButton);
