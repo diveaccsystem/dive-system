@@ -487,11 +487,11 @@
         options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { position: 'bottom' }, title: { display: true, text: 'توزيع الإيرادات', color: '#0f1f3d', font: { family: 'Cairo' } } } }
       });
 
-      new Chart(document.getElementById('chartCostsType'), {
+           new Chart(document.getElementById('chartCostsType'), {
         type: 'doughnut',
         data: {
-          labels: ['تنفيذ رحلات', 'رسوم إلزامية', 'عمولات سيلز', 'عمولات مدربين', 'مرتبات', 'مصروفات تشغيلية'],
-          datasets: [{ data: [r.costsByType.direct, r.costsByType.mandatory, r.costsByType.commissions, r.costsByType.instructorCommissions, r.costsByType.salaries, r.costsByType.operational], backgroundColor: ['#ef4444','#dc2626','#f97316','#ea580c','#a855f7','#6366f1'] }]
+          labels: ['تنفيذ رحلات', 'رسوم إلزامية', 'عمولات سيلز', 'عمولات مدربين', 'مرتبات', 'مصروفات تشغيلية', 'Water Sports'],
+          datasets: [{ data: [r.costsByType.direct, r.costsByType.mandatory, r.costsByType.commissions, r.costsByType.instructorCommissions, r.costsByType.salaries, r.costsByType.operational, r.costsByType.waterSportsCommissions || 0], backgroundColor: ['#ef4444','#dc2626','#f97316','#ea580c','#a855f7','#6366f1','#16a34a'] }]
         },
         options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { position: 'bottom' }, title: { display: true, text: 'توزيع التكاليف', color: '#0f1f3d', font: { family: 'Cairo' } } } }
       });
@@ -592,13 +592,14 @@
             <thead><tr><th>الفئة</th><th>المبلغ (LE)</th><th>النسبة</th></tr></thead>
             <tbody>`;
       
-      const costsList = [
+            const costsList = [
         { name: 'تنفيذ رحلات (Direct)', value: r.costs.direct.totalLE, color: '#ef4444' },
         { name: 'رسوم إلزامية (Mandatory)', value: r.costs.mandatory.totalLE, color: '#dc2626' },
         { name: 'عمولات سيلز (Commissions)', value: r.costs.commissions.totalLE, color: '#f97316' },
         { name: 'عمولات مدربين (Instructor)', value: r.costs.instructorCommissions.totalLE, color: '#ea580c' },
         { name: 'مرتبات (Salaries)', value: r.costs.salaries.totalLE, color: '#a855f7' },
-        { name: 'مصروفات تشغيلية (Operational)', value: r.costs.operational.totalLE, color: '#6366f1' }
+        { name: 'مصروفات تشغيلية (Operational)', value: r.costs.operational.totalLE, color: '#6366f1' },
+        { name: 'Water Sports', value: r.costs.waterSportsCommissions?.totalLE || 0, color: '#16a34a' }
       ];
       
       costsList.forEach(c => {
@@ -775,7 +776,27 @@
         html += `</tbody></table>`;
       }
       html += `</div>`;
-      
+            // ✅ Water Sports Commissions
+      html += `<div class="m-section">
+        <h4>🚤 قادة اللنشات (Water Sports) — ${fmt(r.costs.waterSportsCommissions?.totalLE || 0)} LE</h4>`;
+      if (!r.costs.waterSportsCommissions || r.costs.waterSportsCommissions.byCrew?.length === 0) {
+        html += `<div style="padding:15px; color:var(--text-lt); font-size:12px; text-align:center;">لا توجد عمولات Water Sports</div>`;
+      } else {
+        html += `<table class="m-table">
+          <thead><tr><th>القائد</th><th>الدور</th><th>اللنش</th><th>عدد البنود</th><th>الإجمالي</th></tr></thead>
+          <tbody>`;
+        r.costs.waterSportsCommissions.byCrew.forEach(w => {
+          html += `<tr>
+            <td><b>${w.captainName || w.captainId || '-'}</b></td>
+            <td>${w.role || 'Captain'}</td>
+            <td>${w.boatName || '-'}</td>
+            <td>${w.itemsCount || 0}</td>
+            <td class="negative">${fmt(w.totalLE)}</td>
+          </tr>`;
+        });
+        html += `</tbody></table>`;
+      }
+      html += `</div>`;
       // ✅ Salaries
       html += `<div class="m-section">
         <h4>👥 مرتبات (Salaries) — ${fmt(r.costs.salaries.totalLE)} LE</h4>`;
@@ -859,13 +880,14 @@
       
       const costsCanvas = document.getElementById('monthChartCosts');
       if (costsCanvas) {
-        const costsData = [
+              const costsData = [
           { name: 'Direct', value: r.costs.direct.totalLE },
           { name: 'Mandatory', value: r.costs.mandatory.totalLE },
           { name: 'Commissions', value: r.costs.commissions.totalLE },
           { name: 'Instructor', value: r.costs.instructorCommissions.totalLE },
           { name: 'Salaries', value: r.costs.salaries.totalLE },
-          { name: 'Operational', value: r.costs.operational.totalLE }
+          { name: 'Operational', value: r.costs.operational.totalLE },
+          { name: 'Water Sports', value: r.costs.waterSportsCommissions?.totalLE || 0 }
         ].filter(c => c.value > 0);
         
         if (costsData.length > 0) {
@@ -875,7 +897,7 @@
               labels: costsData.map(c => c.name),
               datasets: [{
                 data: costsData.map(c => c.value),
-                backgroundColor: ['#ef4444','#dc2626','#f97316','#ea580c','#a855f7','#6366f1']
+                    backgroundColor: ['#ef4444','#dc2626','#f97316','#ea580c','#a855f7','#6366f1','#16a34a']
               }]
             },
             options: {
