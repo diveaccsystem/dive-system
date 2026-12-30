@@ -3013,44 +3013,61 @@ document.addEventListener('keydown', function(e) {
 // ═══════════════════════════════════════════════════════════════════
 async function handlePDFView(voucherNo) {
   const invoice = allInvoices.find(i => i.voucherNo === voucherNo);
-  if (!invoice) {
-    showAlert('❌ الفاتورة غير موجودة', '❌');
-    return;
-  }
+  if (!invoice) { showAlert('❌ الفاتورة غير موجودة', '❌'); return; }
 
-  // 1. إذا كان الرابط موجوداً → افتحه
-  if (invoice.invoicePdf && invoice.invoicePdf.startsWith('http')) {
-    window.open(invoice.invoicePdf, '_blank');
-    return;
-  }
-
-  // 2. إذا لم يكن موجوداً → أعد إنشاءه
-  showAlert('⏳ جاري إنشاء ملف PDF...', '⏳');
+  const existingLink = invoice.invoicePdf || invoice.Invoice_PDF || invoice.pdfLink || '';
   
+  if (!existingLink || !existingLink.startsWith('http')) {
+    // ❌ لا يوجد رابط — أعد الإنشاء
+    showAlert('⏳ جاري إنشاء ملف PDF...', '⏳');
+    await requestRegeneratePDF(voucherNo, invoice);
+    return;
+  }
+
+  // ✅ تحقق من وجود الملف في Drive
+  showAlert('⏳ جاري التحقق من الملف...', '⏳');
+  try {
+    const checkResult = await gas('checkFileExists', { fileUrl: existingLink });
+    if (checkResult && checkResult.exists) {
+      // ✅ الملف موجود — افتحه
+      closeAlert();
+      window.open(existingLink, '_blank');
+    } else {
+      // ❌ الملف محذوف — أعد الإنشاء
+      showAlert('⚠️ الملف محذوف — جاري إنشاء نسخة جديدة...', '⏳');
+      await requestRegeneratePDF(voucherNo, invoice);
+    }
+  } catch (e) {
+    // ❌ خطأ في التحقق — أعد الإنشاء
+    console.error('checkFileExists error:', e);
+    await requestRegeneratePDF(voucherNo, invoice);
+  }
+}
+
+async function requestRegeneratePDF(voucherNo, invoice) {
   try {
     const result = await gas('regenerateInvoicePDF', {
       voucherNo: voucherNo,
-      centerName: currentUser?.centerName
+      centerName: currentUser?.centerName || ''
     });
 
     if (result?.success && result.url) {
-      // تحديث الرابط محلياً
+      // ✅ تحديث الرابط في الذاكرة
       invoice.invoicePdf = result.url;
+      invoice.Invoice_PDF = result.url;
       
-      // فتح الملف الجديد
-      window.open(result.url, '_blank');
-      
-      // إغلاق رسالة الانتظار (إعادة استخدام showAlert)
+      // ✅ فتح الملف الجديد
       closeAlert();
+      window.open(result.url, '_blank');
+      showAlert('✅ تم إنشاء PDF بنجاح', '✅');
       
-      // إعادة رسم الجدول لتحديث حالة الزر
+      // ✅ إعادة رسم الجدول
       renderTrips(groupedTrips, window._tripItemsMap || {});
-      
     } else {
-      showAlert('❌ فشل إنشاء PDF: ' + (result?.message || 'خطأ غير معروف'), '❌');
+      showAlert('❌ فشل إنشاء PDF: ' + (result?.message || 'غير معروف'), '❌');
     }
   } catch(e) {
-    console.error('❌ handlePDFView error:', e);
+    console.error('❌ requestRegeneratePDF error:', e);
     showAlert('❌ خطأ: ' + e.message, '❌');
   }
 }
