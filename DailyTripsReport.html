@@ -2808,21 +2808,21 @@ function resetFilters() {
   const today = new Date();
   const weekAgo = new Date();
   weekAgo.setDate(today.getDate() - 7);
-  
+
   document.getElementById('filterFromDate').value = weekAgo.toISOString().split('T')[0];
   document.getElementById('filterToDate').value = today.toISOString().split('T')[0];
   document.getElementById('filterBranch').value = '';
-  document.getElementById('filterS    // ✅ تطبيق فلتر الرحلة في الواجهة
-earch').value = '';
+  document.getElementById('filterSearch').value = '';
+
   tripFilterSelectedTrips.clear();
   updateTripFilterCount();
   const selAll = document.getElementById('tripFilterSelectAll');
   if (selAll) selAll.checked = false;
+
   clearTripItemsCache();
   clearVehicleCache();
   loadReport();
 }
-
 // ============================================================
 // LOAD BRANCHES
 // ============================================================
