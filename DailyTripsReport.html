@@ -1885,6 +1885,16 @@ async function buildBeneficiaries() {
     cachedInstructors.forEach(i => { instructorsMap[i.id] = { ...i, phone: formatPhoneAsText(i.phone || '') }; });
   } catch(e) {}
 
+    // ✅ جلب WaterSports_Crew (للهاتف)
+  let wsCrewMap = {};
+  try {
+    const wsCrew = await gas('getWaterSportsCrew', { centerName: currentUser?.centerName });
+    const wsCrewData = (wsCrew && wsCrew.data) ? wsCrew.data : (Array.isArray(wsCrew) ? wsCrew : []);
+    wsCrewData.forEach(c => {
+      wsCrewMap[c.crewId] = { ...c, phone: formatPhoneAsText(c.phone || '') };
+    });
+  } catch(e) { console.warn('wsCrew:', e); }
+  
   let suppliersCustomersMap = {};
   try {
     const list = await gas('getAllSuppliersCustomers', { centerName: currentUser?.centerName });
@@ -1954,24 +1964,30 @@ async function buildBeneficiaries() {
       // ✅ Water Sports (جديد)
       let wsData = {};
       try { wsData = JSON.parse(inv.WaterSports_Execution || '{}'); } catch(e) {}
-      const wsBoats = wsData.boats || [];
+           const wsBoats = wsData.boats || [];
       wsBoats.forEach(b => {
-        if (!b.captainId) return;
-        if (!wsGroups.has(b.captainId)) {
-          wsGroups.set(b.captainId, {
-            id: b.captainId,
-            name: b.captainName || b.captainId,
-            invoices: [],
-            totalCommission: 0,
-            boatNames: new Set(),
-            itemsCount: 0
-          });
+        // ✅ القائد
+        if (b.captainId) {
+          if (!wsGroups.has(b.captainId)) {
+            wsGroups.set(b.captainId, { id: b.captainId, name: b.captainName || b.captainId, role: 'Captain', invoices: [], totalCommission: 0, boatNames: new Set(), itemsCount: 0 });
+          }
+          const e = wsGroups.get(b.captainId);
+          if (!e.invoices.find(x => x.voucherNo === inv.voucherNo)) e.invoices.push(inv);
+          e.totalCommission += parseFloat(b.boatCommission) || 0;
+          if (b.boatName || b.boatId) e.boatNames.add(b.boatName || b.boatId);
+          e.itemsCount += (b.items || []).length;
         }
-        const e = wsGroups.get(b.captainId);
-        if (!e.invoices.find(x => x.voucherNo === inv.voucherNo)) e.invoices.push(inv);
-        e.totalCommission += parseFloat(b.boatCommission) || 0;
-        if (b.boatName || b.boatId) e.boatNames.add(b.boatName || b.boatId);
-        e.itemsCount += (b.items || []).length;
+        // ✅ البحري (إذا وُجد)
+        if (b.sailorId) {
+          if (!wsGroups.has(b.sailorId)) {
+            wsGroups.set(b.sailorId, { id: b.sailorId, name: b.sailorName || b.sailorId, role: 'Sailor', invoices: [], totalCommission: 0, boatNames: new Set(), itemsCount: 0 });
+          }
+          const e = wsGroups.get(b.sailorId);
+          if (!e.invoices.find(x => x.voucherNo === inv.voucherNo)) e.invoices.push(inv);
+          e.totalCommission += parseFloat(b.boatCommission) || 0;
+          if (b.boatName || b.boatId) e.boatNames.add(b.boatName || b.boatId);
+          e.itemsCount += (b.items || []).length;
+        }
       });
     }
   }
@@ -2028,10 +2044,12 @@ async function buildBeneficiaries() {
 
   // ✅ Water Sports (جديد)
   beneficiariesData.waterSports = Array.from(wsGroups.values()).map(e => {
+    const crew = wsCrewMap[e.id] || {};
     return {
       ...e,
-      boatNames: Array.from(e.boatNames),
-      phone: ''
+      name: crew.name || e.name || e.id,
+      phone: crew.phone || '',
+      boatNames: Array.from(e.boatNames)
     };
   });
 }
