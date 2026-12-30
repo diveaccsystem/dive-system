@@ -304,6 +304,25 @@
     <input type="text" class="fc" id="filterSearch" placeholder="Voucher / Guest / Hotel..." oninput="applySearch()">
   </div>
   
+    <div class="dropdown-wrapper">
+    <button class="btn btn-reset" id="tripFilterBtn" onclick="toggleTripFilterDropdown(event)">
+      🏝️ الرحلات <span class="dropdown-arrow">▼</span>
+      <span id="tripFilterCount" style="background:var(--navy);color:var(--gold);border-radius:12px;padding:1px 8px;font-size:11px;margin-right:4px;display:none;">0</span>
+    </button>
+    <div class="dropdown-menu" id="tripFilterDropdown">
+      <div class="dropdown-header">
+        <label>
+          <input type="checkbox" id="tripFilterSelectAll" onchange="toggleTripFilterSelectAll()">
+          <strong>تحديد الكل</strong>
+        </label>
+        <button class="dropdown-close" onclick="closeTripFilterDropdown(event)">✕</button>
+      </div>
+      <div class="dropdown-body" id="tripFilterList"></div>
+      <div class="dropdown-footer">
+        <button class="btn btn-go" onclick="applyTripFilter()">✅ تطبيق الفلتر</button>
+      </div>
+    </div>
+  </div>
   <div class="fg">
     <label>🏝️ الرحلة</label>
     <select class="fc" id="filterTrip" onchange="loadReport()">
@@ -468,7 +487,9 @@ let currentUser = null;
 let allInvoices = [];
 let groupedTrips = {};
 let summaryData = {};
+let allInvoicesFull = []; 
 let excelSelectedTrips = new Set();
+let tripFilterSelectedTrips = new Set();
 let printSelectedTripsSet = new Set();
 const tripItemsCache = new Map();
 
@@ -1007,35 +1028,45 @@ function renderVehicleActionCell(inv, isSingleDate) {
 async function loadReport() {
   const fromDate = document.getElementById('filterFromDate').value;
   const toDate = document.getElementById('filterToDate').value;
-  
+
   if (!fromDate || !toDate) { showAlert('الرجاء اختيار تاريخ البداية والنهاية', '⚠️'); return; }
   if (!validateDateRange(fromDate, toDate)) return;
-  
+
   const [fy, fm, fd] = fromDate.split('-');
   const [ty, tm, td] = toDate.split('-');
   const fromDateStr = String(fd).padStart(2,'0') + '/' + MN[+fm - 1] + '/' + fy;
   const toDateStr = String(td).padStart(2,'0') + '/' + MN[+tm - 1] + '/' + ty;
-  
+
   const content = document.getElementById('content');
   content.innerHTML = '<div class="loader-wrap"><div class="spinner"></div>جاري التحميل...</div>';
   document.getElementById('summaryStrip').style.display = 'none';
-  
+
   try {
-        const invoices = await gas('getInvoicesByDateRangeOnly', {
+    // ✅ جلب الفواتير الكاملة (بدون فلتر الرحلات)
+    const invoicesFull = await gas('getInvoicesByDateRangeOnly', {
       fromDate: fromDateStr,
       toDate: toDateStr,
       centerName: currentUser?.centerName || '',
-      branchName: document.getElementById('filterBranch').value || '',
-      tripFilter: document.getElementById('filterTrip')?.value || ''
+      branchName: document.getElementById('filterBranch').value || ''
     });
-    
-    if (!Array.isArray(invoices) || !invoices.length) {
+
+    if (!Array.isArray(invoicesFull) || !invoicesFull.length) {
       content.innerHTML = '<div class="no-data">🚫 لا توجد رحلات في هذه الفترة</div>';
+      allInvoices = [];
+      allInvoicesFull = [];
       return;
     }
-    
+
+    allInvoicesFull = invoicesFull;
+
+    // ✅ تطبيق فلتر الرحلات (متعدد)
+    let invoices = invoicesFull;
+    if (tripFilterSelectedTrips.size > 0) {
+      invoices = invoicesFull.filter(inv => tripFilterSelectedTrips.has((inv.trip || '').toString().trim()));
+    }
+
     allInvoices = invoices;
-    
+
     const searchTerm = document.getElementById('filterSearch').value.trim().toLowerCase();
     let filtered = invoices;
     if (searchTerm) {
@@ -1044,24 +1075,24 @@ async function loadReport() {
         return fields.some(f => String(f || '').toLowerCase().includes(searchTerm));
       });
     }
-    
+
     groupedTrips = groupByTrip(filtered);
     const uniqueTrips = Object.keys(groupedTrips);
     const tripItemsMap = await fetchTripItemsForTrips(uniqueTrips);
-    
+
     window._tripItemsMap = tripItemsMap;
     summaryData = calculateSummary(groupedTrips);
     renderTrips(groupedTrips, tripItemsMap);
     renderSummary(summaryData);
-    
+
     setTimeout(() => enableColumnSorting(), 100);
-    
+
     updateDailyPlanButton();
-    
+
     await buildBeneficiaries();
     renderBeneficiaries();
     renderManager();
-    
+
   } catch(e) {
     console.error('loadReport error:', e);
     content.innerHTML = `<div class="no-data">❌ خطأ: ${escHtml(e.message)}</div>`;
@@ -1439,17 +1470,26 @@ async function saveDailyVehiclesPlan() {
     if (saveBtn) { saveBtn.disabled = false; saveBtn.textContent = '✅ حفظ الخطة'; }
   }
 }
-async function populateTripFilterDropdown() {
-  try {
-    const res = await gas('getAllTrips', { centerName: currentUser?.centerName });
-    const trips = Array.isArray(res) ? res : (res?.data || []);
-    const sel = document.getElementById('filterTrip');
-    if (!sel) return;
-    const cur = sel.value;
-    sel.innerHTML = '<option value="">كل الرحلات</option>' +
-      trips.map(t => `<option value="${escHtml(t.name || t.TripName || t)}">${escHtml(t.name || t.TripName || t)}</option>`).join('');
-    sel.value = cur;
-  } catch(e) { console.warn('populateTripFilterDropdown:', e); }
+function populateTripFilterDropdown() {
+  const sel = document.getElementById('filterTrip');
+  if (!sel) return;
+
+  // ✅ نأخذ الرحلات من الفواتير المحمّلة فعلياً (كل الرحلات، وليس المفلترة حسب الرحلة)
+  const tripsSet = new Set();
+  (allInvoices || []).forEach(inv => {
+    const trip = (inv.trip || '').toString().trim();
+    if (trip) tripsSet.add(trip);
+  });
+
+  const trips = Array.from(tripsSet).sort((a, b) => a.localeCompare(b, 'ar'));
+  const cur = sel.value;
+
+  sel.innerHTML = '<option value="">كل الرحلات</option>' +
+    trips.map(t => `<option value="${escHtml(t)}">${escHtml(t)}</option>`).join('');
+
+  // ✅ الحفاظ على الاختيار إذا كان موجوداً
+  if (cur && trips.includes(cur)) sel.value = cur;
+  else sel.value = '';
 }
 // ============================================================
 // ASSIGN VEHICLES MODAL (For Invoice)
@@ -2380,7 +2420,97 @@ function renderManagerBoatCard(b) {
   html += '</tbody></table></div></div>';
   return html;
 }
+function toggleTripFilterDropdown(event) {
+  if (event) event.stopPropagation();
+  const dropdown = document.getElementById('tripFilterDropdown');
+  const isOpen = dropdown.classList.contains('open');
+  document.querySelectorAll('.dropdown-menu').forEach(el => el.classList.remove('open'));
+  if (!isOpen) {
+    populateTripFilterCheckboxes();
+    dropdown.classList.add('open');
+  }
+}
 
+function closeTripFilterDropdown(event) {
+  if (event) event.stopPropagation();
+  document.getElementById('tripFilterDropdown').classList.remove('open');
+}
+  function populateTripFilterCheckboxes() {
+  const container = document.getElementById('tripFilterList');
+  const tripsSet = new Set();
+  (allInvoicesFull || []).forEach(inv => {
+    const trip = (inv.trip || '').toString().trim();
+    if (trip) tripsSet.add(trip);
+  });
+  const tripNames = Array.from(tripsSet).sort((a, b) => a.localeCompare(b, 'ar'));
+
+  if (tripNames.length === 0) {
+    container.innerHTML = '<div style="padding:20px;text-align:center;color:#94a3b8;">لا توجد رحلات</div>';
+    return;
+  }
+
+  let html = '';
+  tripNames.forEach(tripName => {
+    const count = (allInvoicesFull || []).filter(inv => (inv.trip || '').toString().trim() === tripName).length;
+    const isChecked = tripFilterSelectedTrips.has(tripName) ? 'checked' : '';
+    const escapedName = tripName.replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+    html += '<label class="trip-checkbox-item">';
+    html += '<input type="checkbox" ' + isChecked + ' ';
+    html += 'data-trip-name="' + escapedName + '" ';
+    html += 'onchange="onTripFilterCheckboxChange(this)">';
+    html += '<span>' + escHtml(tripName) + '</span>';
+    html += '<span class="trip-count">' + count + '</span>';
+    html += '</label>';
+  });
+  container.innerHTML = html;
+
+  const selectAll = document.getElementById('tripFilterSelectAll');
+  if (selectAll) selectAll.checked = tripFilterSelectedTrips.size === tripNames.length && tripNames.length > 0;
+  updateTripFilterCount();
+}
+  function onTripFilterCheckboxChange(checkbox) {
+  const tripName = checkbox.getAttribute('data-trip-name');
+  if (checkbox.checked) tripFilterSelectedTrips.add(tripName);
+  else tripFilterSelectedTrips.delete(tripName);
+  updateTripFilterSelectAllState();
+  updateTripFilterCount();
+}
+  function toggleTripFilterSelectAll() {
+  const selectAll = document.getElementById('tripFilterSelectAll');
+  const container = document.getElementById('tripFilterList');
+  const checkboxes = container.querySelectorAll('input[type="checkbox"]');
+  if (selectAll.checked) {
+    checkboxes.forEach(cb => { cb.checked = true; tripFilterSelectedTrips.add(cb.getAttribute('data-trip-name')); });
+  } else {
+    checkboxes.forEach(cb => { cb.checked = false; });
+    tripFilterSelectedTrips.clear();
+  }
+  updateTripFilterCount();
+}
+function updateTripFilterSelectAllState() {
+  const selectAll = document.getElementById('tripFilterSelectAll');
+  const container = document.getElementById('tripFilterList');
+  const checkboxes = container.querySelectorAll('input[type="checkbox"]');
+  const checkedCount = Array.from(checkboxes).filter(cb => cb.checked).length;
+  if (checkedCount === 0) { selectAll.checked = false; selectAll.indeterminate = false; }
+  else if (checkedCount === checkboxes.length) { selectAll.checked = true; selectAll.indeterminate = false; }
+  else { selectAll.checked = false; selectAll.indeterminate = true; }
+}
+function updateTripFilterCount() {
+  const countEl = document.getElementById('tripFilterCount');
+  if (!countEl) return;
+  const n = tripFilterSelectedTrips.size;
+  if (n > 0) {
+    countEl.textContent = n;
+    countEl.style.display = 'inline-block';
+  } else {
+    countEl.style.display = 'none';
+  }
+}
+function applyTripFilter() {
+  closeTripFilterDropdown();
+  loadReport();
+}
 // ============================================================
 // DROPDOWN MANAGEMENT
 // ============================================================
@@ -2643,29 +2773,34 @@ function printSelectedTrips() {
 // ============================================================
 async function applySearch() {
   const searchTerm = document.getElementById('filterSearch').value.trim().toLowerCase();
-  let filtered = allInvoices;
-  
+  let baseInvoices = allInvoicesFull || allInvoices;
+
+  // ✅ تطبيق فلتر الرحلات (متعدد)
+  if (tripFilterSelectedTrips.size > 0) {
+    baseInvoices = baseInvoices.filter(inv => tripFilterSelectedTrips.has((inv.trip || '').toString().trim()));
+  }
+
+  let filtered = baseInvoices;
   if (searchTerm) {
-    filtered = allInvoices.filter(inv => {
+    filtered = baseInvoices.filter(inv => {
       const fields = [inv.voucherNo, inv.guestName, inv.hotel, inv.roomNo, inv.contactNo, inv.nationality, inv.supplier, inv.customer, inv.notes];
       return fields.some(f => String(f || '').toLowerCase().includes(searchTerm));
     });
   }
-  
+
   groupedTrips = groupByTrip(filtered);
   summaryData = calculateSummary(groupedTrips);
   const uniqueTrips = Object.keys(groupedTrips);
   const tripItemsMap = await fetchTripItemsForTrips(uniqueTrips);
-  
+
   window._tripItemsMap = tripItemsMap;
   renderTrips(groupedTrips, tripItemsMap);
   renderSummary(summaryData);
-  
+
   await buildBeneficiaries();
   renderBeneficiaries();
   renderManager();
 }
-
 // ============================================================
 // RESET
 // ============================================================
@@ -2677,8 +2812,12 @@ function resetFilters() {
   document.getElementById('filterFromDate').value = weekAgo.toISOString().split('T')[0];
   document.getElementById('filterToDate').value = today.toISOString().split('T')[0];
   document.getElementById('filterBranch').value = '';
-  document.getElementById('filterSearch').value = '';
-  document.getElementById('filterTrip').value = ''; 
+  document.getElementById('filterS    // ✅ تطبيق فلتر الرحلة في الواجهة
+earch').value = '';
+  tripFilterSelectedTrips.clear();
+  updateTripFilterCount();
+  const selAll = document.getElementById('tripFilterSelectAll');
+  if (selAll) selAll.checked = false;
   clearTripItemsCache();
   clearVehicleCache();
   loadReport();
@@ -2735,7 +2874,6 @@ document.addEventListener('DOMContentLoaded', async function() {
   
    await loadTripCategories();
   await loadBranches();
-  await populateTripFilterDropdown();
   await loadReport();
   
   document.getElementById('filterFromDate')?.addEventListener('change', updateDailyPlanButton);
