@@ -105,9 +105,10 @@
     </div>
   </div>
 </div>
-<!-- Modal تسليم جديد -->
+
+  <!-- Modal تسليم جديد -->
 <div id="deliveryModal" class="modal">
-  <div class="modal-box" style="max-width:600px">
+  <div class="modal-box" style="max-width:480px">
     <div class="modal-title">
       <span id="deliveryTitle">➕ تسليم جديد</span>
       <button class="btn-close" onclick="closeDeliveryModal()">✖ إغلاق</button>
@@ -117,16 +118,20 @@
       <div class="filter-group"><label>👤 السيلز</label><input type="text" id="delSalesName" class="filter-input" readonly></div>
       <input type="hidden" id="delSalesId">
     </div>
+
     <div style="display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin-bottom:10px">
-      <div class="filter-group"><label>نقدي $</label><input type="number" step="0.01" id="delCashUSD" class="filter-input"></div>
-      <div class="filter-group"><label>نقدي €</label><input type="number" step="0.01" id="delCashEUR" class="filter-input"></div>
-      <div class="filter-group"><label>نقدي £</label><input type="number" step="0.01" id="delCashGBP" class="filter-input"></div>
-      <div class="filter-group"><label>نقدي LE</label><input type="number" step="0.01" id="delCashLE" class="filter-input"></div>
-      <div class="filter-group"><label>فيزا $</label><input type="number" step="0.01" id="delVisaUSD" class="filter-input"></div>
-      <div class="filter-group"><label>فيزا €</label><input type="number" step="0.01" id="delVisaEUR" class="filter-input"></div>
-      <div class="filter-group"><label>فيزا £</label><input type="number" step="0.01" id="delVisaGBP" class="filter-input"></div>
-      <div class="filter-group"><label>فيزا LE</label><input type="number" step="0.01" id="delVisaLE" class="filter-input"></div>
+      <div class="filter-group"><label>نقدي $</label><input type="number" step="0.01" id="delCashUSD" class="filter-input" style="padding:6px 8px;font-size:12px;"></div>
+      <div class="filter-group"><label>نقدي €</label><input type="number" step="0.01" id="delCashEUR" class="filter-input" style="padding:6px 8px;font-size:12px;"></div>
+      <div class="filter-group"><label>نقدي £</label><input type="number" step="0.01" id="delCashGBP" class="filter-input" style="padding:6px 8px;font-size:12px;"></div>
+      <div class="filter-group"><label>نقدي LE</label><input type="number" step="0.01" id="delCashLE" class="filter-input" style="padding:6px 8px;font-size:12px;"></div>
     </div>
+
+    <!-- حقول الفيزا مخفية لأنها تصل لحساب الشركة مباشرة -->
+    <input type="hidden" id="delVisaUSD">
+    <input type="hidden" id="delVisaEUR">
+    <input type="hidden" id="delVisaGBP">
+    <input type="hidden" id="delVisaLE">
+
     <div class="filter-group" style="margin-bottom:10px"><label>ملاحظات</label><input type="text" id="delNotes" class="filter-input"></div>
     <button class="btn-view" onclick="saveDelivery()">💾 حفظ التسليم</button>
   </div>
@@ -515,15 +520,63 @@ function openDeliveryModal(salesId, salesName) {
   document.getElementById('delDate').value = new Date().toISOString().slice(0, 10);
 
   // تصفير الحقول
-  ['delCashUSD','delCashEUR','delCashGBP','delCashLE',
-   'delVisaUSD','delVisaEUR','delVisaGBP','delVisaLE',
-   'delNotes'].forEach(id => {
+  ['delCashUSD','delCashEUR','delCashGBP','delCashLE','delNotes'].forEach(id => {
     const el = document.getElementById(id);
     if (el) el.value = '';
   });
 
+  // ✅ جلب المبالغ المستحقة للسيلز من الفترة المحددة (محصّل نقدي فقط − مسلّم سابقاً)
+  const fromDate = document.getElementById('fromDate')?.value || '';
+  const toDate = document.getElementById('toDate')?.value || '';
+  const fromTs = fromDate ? new Date(fromDate).getTime() : 0;
+  const toTs = toDate ? new Date(toDate).getTime() + 86400000 : Infinity;
+
+  // 1) اجمع النقدي فقط (بدون فيزا) للفواتير المفلترة
+  const cashDue = { USD: 0, EUR: 0, GBP: 0, LE: 0 };
+  allInvoicesData.filter(inv => {
+    return inv.salesId === salesId && inv.ts >= fromTs && inv.ts <= toTs;
+  }).forEach(inv => {
+    // نستخدم inv.cash (نقدي فقط)
+    cashDue.USD += inv.cash.USD || 0;
+    cashDue.EUR += inv.cash.EUR || 0;
+    cashDue.GBP += inv.cash.GBP || 0;
+    cashDue.LE  += inv.cash.LE  || 0;
+  });
+
+  // 2) اطرح النقدي المسلّم سابقاً لهذا السيلز في نفس الفترة (إن وُجد)
+  (allDeliveriesData || []).filter(d => {
+    const ts = d.ts || new Date(d.date).getTime();
+    return d.salesId === salesId && ts >= fromTs && ts <= toTs;
+  }).forEach(del => {
+    // نستخدم حقول cash من التسليم إن وُجدت، وإلا fallback لـ totalLE (تقريبي)
+    if (del.cash) {
+      cashDue.USD -= del.cash.USD || 0;
+      cashDue.EUR -= del.cash.EUR || 0;
+      cashDue.GBP -= del.cash.GBP || 0;
+      cashDue.LE  -= del.cash.LE  || 0;
+    }
+  });
+
+  // 3) عبئ الحقول بأرقام مستحقة (لا نعرض الصفر)
+  const setVal = (id, val) => {
+    const n = Math.round((Number(val) || 0) * 100) / 100;
+    const el = document.getElementById(id);
+    if (el) el.value = (n > 0) ? n : '';
+  };
+  setVal('delCashUSD', cashDue.USD);
+  setVal('delCashEUR', cashDue.EUR);
+  setVal('delCashGBP', cashDue.GBP);
+  setVal('delCashLE',  cashDue.LE);
+
+  // فيزا = 0 (مخفية)
+  ['delVisaUSD','delVisaEUR','delVisaGBP','delVisaLE'].forEach(id => {
+    const el = document.getElementById(id);
+    if (el) el.value = 0;
+  });
+
   document.getElementById('deliveryModal').classList.add('open');
 }
+
 
 function closeDeliveryModal() {
   document.getElementById('deliveryModal').classList.remove('open');
@@ -548,19 +601,17 @@ function saveDelivery() {
     cashEUR: +document.getElementById('delCashEUR').value || 0,
     cashGBP: +document.getElementById('delCashGBP').value || 0,
     cashLE:  +document.getElementById('delCashLE').value  || 0,
-    visaUSD: +document.getElementById('delVisaUSD').value || 0,
-    visaEUR: +document.getElementById('delVisaEUR').value || 0,
-    visaGBP: +document.getElementById('delVisaGBP').value || 0,
-    visaLE:  +document.getElementById('delVisaLE').value  || 0,
+    visaUSD: 0,
+    visaEUR: 0,
+    visaGBP: 0,
+    visaLE:  0,
     notes: document.getElementById('delNotes').value || '',
     deliveredTo: 'الخزينة',
     savedBy: currentUser?.name || '',
     status: (currentUser?.type === 'Accountant') ? 'Confirmed' : 'Pending'
   };
 
-  // ✅ التحقق من وجود مبلغ واحد على الأقل
-  const totalInput = params.cashUSD + params.cashEUR + params.cashGBP + params.cashLE +
-                     params.visaUSD + params.visaEUR + params.visaGBP + params.visaLE;
+  const totalInput = params.cashUSD + params.cashEUR + params.cashGBP + params.cashLE;
   if (totalInput <= 0) {
     showAlert('⚠️ الرجاء إدخال مبلغ واحد على الأقل');
     return;
@@ -573,23 +624,23 @@ function saveDelivery() {
         return;
       }
       closeDeliveryModal();
-      // ✅ إعادة جلب التسليمات (أو تحديث الذاكرة محلياً)
-      // الأسرع: أضف التسليم الجديد إلى allDeliveriesData ثم أعد الفلترة
-      const newDel = {
+      // ✅ إضافة التسليم إلى الذاكرة
+      allDeliveriesData.push({
         salesId: params.salesId,
         salesName: params.salesName,
         date: dateISO,
         ts: new Date(dateISO).getTime(),
+        cash: { USD: params.cashUSD, EUR: params.cashEUR, GBP: params.cashGBP, LE: params.cashLE },
         totalLE: res.totalLE || 0,
         status: res.status || params.status
-      };
-      allDeliveriesData.push(newDel);
+      });
       applyFilters();
     })
     .catch(e => showAlert('خطأ: ' + e.message));
 }
 
-// تصدير للـ window
+
+
 
 function closeDetailsModal() {
   document.getElementById('detailsModal').classList.remove('open');
