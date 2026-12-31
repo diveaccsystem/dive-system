@@ -1,160 +1,352 @@
 <!DOCTYPE html>
-<html dir="rtl" lang="ar">
+<html dir="rtl">
 <head>
-<meta charset="UTF-8">
-<title>تحصيلات السيلز</title>
-<style>
-  body { font-family: 'Segoe UI', Tahoma, sans-serif; background: #f0f2f5; margin: 0; padding: 20px; }
-  .card { background: #fff; border-radius: 12px; padding: 20px; margin-bottom: 16px; box-shadow: 0 2px 8px rgba(0,0,0,.06); }
-  .filters { display: flex; gap: 12px; flex-wrap: wrap; }
-  .filters input, .filters select, .filters button { padding: 8px 12px; border: 1px solid #ddd; border-radius: 8px; font-size: 14px; }
-  .filters button { background: #0d6efd; color: #fff; border: none; cursor: pointer; }
-  .summary { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 12px; }
-  .summary .box { background: #f8f9fa; border-radius: 8px; padding: 14px; text-align: center; }
-  .summary .box .label { font-size: 13px; color: #666; }
-  .summary .box .val { font-size: 20px; font-weight: 700; color: #0d6efd; margin-top: 4px; }
-  table { width: 100%; border-collapse: collapse; }
-  th, td { padding: 8px; border-bottom: 1px solid #eee; text-align: center; font-size: 13px; }
-  th { background: #f1f3f5; font-weight: 600; }
-  tr:hover { background: #f8f9fa; cursor: pointer; }
-  .badge { display: inline-block; background: #e7f1ff; color: #0d6efd; padding: 2px 8px; border-radius: 6px; font-size: 12px; }
-  .modal { display: none; position: fixed; inset: 0; background: rgba(0,0,0,.5); justify-content: center; align-items: center; z-index: 999; }
-  .modal.open { display: flex; }
-  .modal .box { background: #fff; border-radius: 12px; padding: 20px; width: 90%; max-width: 800px; max-height: 85vh; overflow: auto; }
-  .btn-close { float: left; background: #dc3545; color: #fff; border: none; border-radius: 6px; padding: 4px 10px; cursor: pointer; }
-  .loading { text-align: center; padding: 20px; color: #666; }
-</style>
+  <base target="_top">
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=yes">
+  <title>📊 تحصيلات السيلز | Dive System</title>
+  <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;900&display=swap" rel="stylesheet">
+  <style>
+    :root {
+      --navy: #0f1f3d; --navy2: #1a3260; --gold: #f5c842; --gold2: #e6b800;
+      --blue: #2563eb; --green: #16a34a; --red: #dc2626; --orange: #ea580c;
+      --teal: #0d9488; --bg: #f0f4f8; --card: #fff; --border: #dde4f0;
+      --radius: 16px; --shadow: 0 4px 24px rgba(15,31,61,0.10);
+    }
+    *{margin:0;padding:0;box-sizing:border-box;}
+    body{font-family:'Cairo',sans-serif;background:linear-gradient(135deg,#667eea,#764ba2);min-height:100vh;padding:20px;}
+    .container{max-width:1200px;margin:0 auto;background:white;border-radius:28px;box-shadow:0 20px 60px rgba(0,0,0,.3);overflow:visible;}
+    .header{background:linear-gradient(135deg,var(--navy),var(--navy2));color:white;padding:12px 28px;display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:12px;position:sticky;top:0;z-index:1000;box-shadow:0 4px 12px rgba(0,0,0,.15);border-radius:28px 28px 0 0;}
+    .header h2{color:var(--gold);font-size:22px;font-weight:900;display:flex;align-items:center;gap:8px;}
+    .header-center{display:flex;align-items:center;gap:20px;background:rgba(255,255,255,.1);padding:5px 15px;border-radius:40px;}
+    .header-center .info-item{display:flex;align-items:center;gap:6px;font-size:13px;font-weight:600;}
+    .header-center .info-item .label{color:var(--gold);font-size:11px;}
+    .header-center .info-item .value{color:white;}
+    .header-right{display:flex;align-items:center;gap:10px;}
+    .user-chip{background:rgba(255,255,255,.1);border:1px solid rgba(255,255,255,.2);border-radius:40px;padding:6px 18px;color:white;font-size:13px;font-weight:600;}
+    .logout-btn{background:#ff6b6b;color:white;border:none;padding:8px 22px;border-radius:40px;cursor:pointer;font-weight:700;font-size:13px;font-family:'Cairo',sans-serif;transition:all .2s;}
+    .logout-btn:hover{background:#ee5253;transform:translateY(-2px);}
+    .back-btn{background:rgba(255,255,255,.15);color:white;border:none;padding:8px 18px;border-radius:40px;cursor:pointer;font-weight:700;font-size:13px;font-family:'Cairo',sans-serif;transition:all .2s;}
+    .back-btn:hover{background:rgba(255,255,255,.25);}
+    .content{padding:32px 28px;}
+
+    .filter-panel{background:#f8fafc;border-radius:20px;padding:20px;margin-bottom:24px;border:1px solid var(--border);}
+    .filter-row{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:15px;margin-bottom:15px;}
+    .filter-group{display:flex;flex-direction:column;gap:6px;text-align:right;}
+    .filter-group label{font-size:12px;font-weight:700;color:#5a6a8a;}
+    .filter-select,.filter-input{padding:10px 14px;border:2px solid var(--border);border-radius:12px;font-size:14px;font-family:'Cairo',sans-serif;background:white;transition:all .2s;}
+    .filter-select:focus,.filter-input:focus{border-color:var(--teal);outline:none;}
+    .btn-view{background:linear-gradient(135deg,var(--teal),#0f766e);color:white;padding:12px 24px;border:none;border-radius:40px;font-weight:700;font-size:14px;cursor:pointer;transition:all .2s;width:100%;margin-top:10px;font-family:'Cairo',sans-serif;}
+    .btn-view:hover{transform:translateY(-2px);box-shadow:0 4px 12px rgba(13,148,136,.4);}
+    .btn-view:disabled{opacity:.5;cursor:not-allowed;transform:none;}
+
+    .summary{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:12px;margin-bottom:20px;}
+    .summary .box{background:#f8fafc;border-radius:12px;padding:16px;text-align:center;border:1px solid var(--border);}
+    .summary .box .label{font-size:12px;color:#5a6a8a;font-weight:700;}
+    .summary .box .val{font-size:20px;font-weight:900;color:var(--navy);margin-top:6px;}
+    .summary .box.gold{background:linear-gradient(135deg,#fef3c7,#fde68a);border-color:#f5c842;}
+    .summary .box.green{background:linear-gradient(135deg,#d1fae5,#a7f3d0);border-color:#16a34a;}
+    .summary .box.red{background:linear-gradient(135deg,#fee2e2,#fecaca);border-color:#dc2626;}
+
+    .table-wrap{overflow-x:auto;border-radius:12px;border:1px solid var(--border);}
+    table{width:100%;border-collapse:collapse;font-size:13px;}
+    th,td{padding:10px 8px;border-bottom:1px solid #eee;text-align:center;}
+    th{background:linear-gradient(135deg,var(--navy),var(--navy2));color:var(--gold);font-weight:700;font-size:12px;position:sticky;top:0;}
+    tr:hover{background:#f8fafc;cursor:pointer;}
+    .badge{display:inline-block;background:#e7f1ff;color:var(--blue);padding:2px 8px;border-radius:6px;font-size:12px;font-weight:700;}
+    .no-data{text-align:center;padding:40px;color:#94a3b8;font-size:15px;}
+    .loader{text-align:center;padding:40px;color:#94a3b8;}
+    .spinner{width:32px;height:32px;border:3px solid var(--border);border-top-color:var(--blue);border-radius:50%;animation:spin 1s linear infinite;margin:0 auto 12px;}
+    @keyframes spin{to{transform:rotate(360deg)}}
+
+    .modal{display:none;position:fixed;inset:0;background:rgba(0,0,0,.5);align-items:center;justify-content:center;z-index:9999;}
+    .modal.open{display:flex;}
+    .modal-box{background:white;width:92%;max-width:1000px;border-radius:22px;padding:26px;max-height:85vh;overflow:auto;box-shadow:0 20px 40px rgba(0,0,0,.3);}
+    .modal-title{font-size:18px;font-weight:800;margin-bottom:16px;color:var(--navy);display:flex;justify-content:space-between;align-items:center;}
+    .btn-close{background:#dc2626;color:white;border:none;border-radius:8px;padding:6px 12px;cursor:pointer;font-family:'Cairo',sans-serif;font-weight:700;}
+    .footer-note{margin-top:32px;text-align:center;padding:16px;background:#f8fafc;border-radius:var(--radius);color:#5a6a8a;font-size:12px;}
+    @media(max-width:600px){.filter-row{grid-template-columns:1fr;}.header-center{display:none;}}
+  </style>
+  <script src="config.js"></script>
+  <script src="session.js"></script>
+  <script src="ui.js"></script>
 </head>
 <body>
-
-<div class="card">
-  <h2>📊 تحصيلات السيلز</h2>
-  <div class="filters">
-    <input type="date" id="fromDate">
-    <input type="date" id="toDate">
-    <select id="salesIdFilter"><option value="">كل السيلز</option></select>
-    <button onclick="loadReport()">عرض</button>
+<div class="container">
+  <div class="header">
+    <h2>📊 تحصيلات السيلز</h2>
+    <div class="header-center" id="headerInfo"></div>
+    <div class="header-right">
+      <button class="back-btn" onclick="goBack()">↩️ رجوع</button>
+      <span class="user-chip" id="userNameDisplay"></span>
+      <button class="logout-btn" onclick="logout()">🚪 خروج</button>
+    </div>
+  </div>
+  <div class="content" id="mainContent">
+    <div class="loader"><div class="spinner"></div>جاري التحميل...</div>
   </div>
 </div>
 
-<div class="card" id="summaryCard" style="display:none">
-  <div class="summary" id="summaryBoxes"></div>
-</div>
-
-<div class="card" id="tableCard" style="display:none">
-  <table id="salesTable">
-    <thead><tr>
-      <th>السيلز</th><th>عدد الفواتير</th><th>نقدي $</th><th>نقدي €</th><th>نقدي £</th><th>نقدي LE</th>
-      <th>فيزا $</th><th>فيزا €</th><th>فيزا £</th><th>فيزا LE</th>
-      <th>الإجمالي (LE)</th><th>المتبقي على الزبائن</th>
-    </tr></thead>
-    <tbody id="salesBody"></tbody>
-  </table>
-</div>
-
-<div class="modal" id="detailsModal">
-  <div class="box">
-    <button class="btn-close" onclick="closeModal()">✖</button>
-    <h3 id="modalTitle"></h3>
-    <table>
-      <thead><tr>
-        <th>الفاتورة</th><th>التاريخ</th><th>نقدي $</th><th>نقدي €</th><th>نقدي £</th><th>نقدي LE</th>
-        <th>فيزا $</th><th>فيزا €</th><th>فيزا £</th><th>فيزا LE</th><th>المتبقي</th>
-      </tr></thead>
-      <tbody id="detailsBody"></tbody>
-    </table>
+<!-- Modal تفاصيل الفواتير -->
+<div id="detailsModal" class="modal">
+  <div class="modal-box">
+    <div class="modal-title">
+      <span id="modalTitle"></span>
+      <button class="btn-close" onclick="closeDetailsModal()">✖ إغلاق</button>
+    </div>
+    <div class="table-wrap">
+      <table>
+        <thead><tr>
+          <th>الفاتورة</th><th>التاريخ</th>
+          <th>نقدي $</th><th>نقدي €</th><th>نقدي £</th><th>نقدي LE</th>
+          <th>فيزا $</th><th>فيزا €</th><th>فيزا £</th><th>فيزا LE</th>
+          <th>المتبقي</th>
+        </tr></thead>
+        <tbody id="detailsBody"></tbody>
+      </table>
+    </div>
   </div>
 </div>
 
 <script>
-const CENTER_NAME = 'اسم المركز هنا'; // ⚠️ عدّله
+let currentUser = null;
 
-function api(action, data) {
-  return fetch('/exec', {
-    method: 'POST',
-    body: JSON.stringify({ action, ...data })
-  }).then(r => r.json());
+// ============================================================
+// ✅ نفس آلية AccountantDashboard.html
+// ============================================================
+function getSyncedUser() {
+  const u = (typeof Session !== 'undefined' && Session.getUser) ? Session.getUser() : currentUser;
+  if (u) { currentUser = u; window.currentUser = u; }
+  return currentUser;
 }
 
-function loadReport() {
-  const fromDate = document.getElementById('fromDate').value;
-  const toDate = document.getElementById('toDate').value;
-  const salesId = document.getElementById('salesIdFilter').value;
-  document.getElementById('summaryCard').style.display = 'none';
-  document.getElementById('tableCard').style.display = 'none';
-  api('getSalesCollectionsReport', { centerName: CENTER_NAME, fromDate, toDate, salesId })
-    .then(res => {
-      if (!res.success) { alert(res.message); return; }
-      renderSummary(res.summary, res.cashCount);
-      renderTable(res.sales);
-      populateSalesFilter(res.sales);
+function jsonp(action, params = {}) {
+  return new Promise((resolve, reject) => {
+    const user = getSyncedUser();
+    const callbackName = 'cb_' + Date.now() + '_' + Math.floor(Math.random() * 99999);
+    const payload = { ...params, action, callback: callbackName };
+    if (user) {
+      if (!payload.centerId && user.centerId) payload.centerId = user.centerId;
+      if (!payload.centerName && user.centerName) payload.centerName = user.centerName;
+      if (!payload.userType && user.type) payload.userType = user.type;
+      if (!payload.userId && user.id) payload.userId = user.id;
+      if (!payload.sessionId && user.sessionId) payload.sessionId = user.sessionId;
+    }
+    const queryString = Object.entries(payload)
+      .filter(([, v]) => v !== undefined && v !== null && v !== '')
+      .map(([k, v]) => `${encodeURIComponent(k)}=${encodeURIComponent(String(v))}`)
+      .join('&');
+    const script = document.createElement('script');
+    let done = false;
+    const cleanup = () => { clearTimeout(timer); delete window[callbackName]; script.remove(); };
+    const timer = setTimeout(() => { if (done) return; done = true; cleanup(); reject(new Error('انتهت المهلة')); }, 60000);
+    window[callbackName] = (data) => {
+      if (done) return; done = true; cleanup();
+      if (data && data.success === false && data.reason === 'missing_credentials') {
+        reject(new Error(data.message || 'يجب تسجيل الدخول أولاً')); return;
+      }
+      resolve(data);
+    };
+    script.onerror = () => { if (done) return; done = true; cleanup(); reject(new Error('خطأ في الاتصال بالخادم')); };
+    script.src = `${CONFIG.GAS_URL}?${queryString}`;
+    document.head.appendChild(script);
+  });
+}
+
+function safeEscape(str) {
+  if (!str) return '';
+  return String(str).replace(/[&<>]/g, function(m) {
+    if (m === '&') return '&amp;';
+    if (m === '<') return '&lt;';
+    if (m === '>') return '&gt;';
+    return m;
+  });
+}
+
+function showAlert(m) {
+  alert(m); // أو استخدم نفس modal التنبيه إن وُجد
+}
+
+function logout() {
+  if (typeof Session !== 'undefined' && Session.logout) Session.logout();
+  else { sessionStorage.clear(); location.href = 'index.html'; }
+}
+
+function goBack() {
+  if (typeof go === 'function') go('AccountantDashboard.html');
+  else location.href = 'AccountantDashboard.html';
+}
+
+// ============================================================
+// 📊 تحميل التقرير
+// ============================================================
+async function loadReport() {
+  const fromDate = document.getElementById('fromDate')?.value || '';
+  const toDate = document.getElementById('toDate')?.value || '';
+  const salesId = document.getElementById('salesIdFilter')?.value || '';
+
+  document.getElementById('mainContent').innerHTML = '<div class="loader"><div class="spinner"></div>جاري تحميل التقرير...</div>';
+
+  try {
+    const res = await jsonp('getSalesCollectionsReport', {
+      centerName: currentUser?.centerName || '',
+      fromDate, toDate, salesId
     });
-}
 
-function renderSummary(sum, cc) {
-  const boxes = [
-    { label: 'إجمالي المحصّل (LE)', val: sum.totalLE.toFixed(2) },
-    { label: 'عدد السيلز', val: sum.totalSales },
-    { label: 'عدد الفواتير', val: sum.totalInvoices },
-    { label: 'المتبقي على الزبائن', val: sum.totalRest.toFixed(2) },
-  ];
-  if (cc) {
-    boxes.push({ label: 'رصيد الخزينة (LE) - ' + cc.date, val: (cc.totals.LE||0).toFixed(2) });
+    if (!res || res.success === false) {
+      document.getElementById('mainContent').innerHTML = `<div class="no-data">⚠️ ${safeEscape(res?.message || 'خطأ في التحميل')}</div>`;
+      return;
+    }
+    renderPage(res);
+  } catch(e) {
+    document.getElementById('mainContent').innerHTML = `<div class="no-data">⚠️ ${safeEscape(e.message)}</div>`;
   }
-  document.getElementById('summaryBoxes').innerHTML = boxes.map(b =>
-    `<div class="box"><div class="label">${b.label}</div><div class="val">${b.val}</div></div>`
-  ).join('');
-  document.getElementById('summaryCard').style.display = 'block';
 }
 
-function renderTable(sales) {
-  const body = document.getElementById('salesBody');
-  if (!sales.length) { body.innerHTML = '<tr><td colspan="12">لا توجد بيانات</td></tr>'; document.getElementById('tableCard').style.display='block'; return; }
-  body.innerHTML = sales.map(s => `
-    <tr onclick="showDetails('${s.salesId}','${s.salesName}')">
-      <td><span class="badge">${s.salesName || s.salesId}</span></td>
-      <td>${s.invoicesCount}</td>
-      <td>${s.cash.USD}</td><td>${s.cash.EUR}</td><td>${s.cash.GBP}</td><td>${s.cash.LE}</td>
-      <td>${s.visa.USD}</td><td>${s.visa.EUR}</td><td>${s.visa.GBP}</td><td>${s.visa.LE}</td>
-      <td><b>${s.totalLE.toFixed(2)}</b></td>
-      <td>${s.restSum.toFixed(2)}</td>
-    </tr>
-  `).join('');
-  document.getElementById('tableCard').style.display = 'block';
+function renderPage(res) {
+  const sum = res.summary || {};
+  const sales = res.sales || [];
+  const cc = res.cashCount;
+
+  // بطاقات الملخص
+  let summaryHtml = `
+    <div class="summary">
+      <div class="box gold"><div class="label">إجمالي المحصّل (LE)</div><div class="val">${(sum.totalLE||0).toFixed(2)}</div></div>
+      <div class="box"><div class="label">عدد السيلز</div><div class="val">${sum.totalSales||0}</div></div>
+      <div class="box"><div class="label">عدد الفواتير</div><div class="val">${sum.totalInvoices||0}</div></div>
+      <div class="box red"><div class="label">المتبقي على الزبائن</div><div class="val">${(sum.totalRest||0).toFixed(2)}</div></div>
+  `;
+  if (cc) {
+    summaryHtml += `<div class="box green"><div class="label">رصيد الخزينة (LE) - ${safeEscape(cc.date)}</div><div class="val">${(cc.totals?.LE||0).toFixed(2)}</div></div>`;
+  }
+  summaryHtml += `</div>`;
+
+  // جدول السيلز
+  let tableHtml = '';
+  if (!sales.length) {
+    tableHtml = '<div class="no-data">📭 لا توجد بيانات في الفترة المحددة</div>';
+  } else {
+    tableHtml = `
+      <div class="table-wrap">
+        <table>
+          <thead><tr>
+            <th>السيلز</th><th>عدد الفواتير</th>
+            <th>نقدي $</th><th>نقدي €</th><th>نقدي £</th><th>نقدي LE</th>
+            <th>فيزا $</th><th>فيزا €</th><th>فيزا £</th><th>فيزا LE</th>
+            <th>الإجمالي (LE)</th><th>المتبقي على الزبائن</th>
+          </tr></thead>
+          <tbody>
+            ${sales.map(s => `
+              <tr onclick="showDetails('${safeEscape(s.salesId)}','${safeEscape(s.salesName)}')">
+                <td><span class="badge">${safeEscape(s.salesName || s.salesId)}</span></td>
+                <td>${s.invoicesCount}</td>
+                <td>${s.cash.USD}</td><td>${s.cash.EUR}</td><td>${s.cash.GBP}</td><td>${s.cash.LE}</td>
+                <td>${s.visa.USD}</td><td>${s.visa.EUR}</td><td>${s.visa.GBP}</td><td>${s.visa.LE}</td>
+                <td><b>${s.totalLE.toFixed(2)}</b></td>
+                <td>${s.restSum.toFixed(2)}</td>
+              </tr>
+            `).join('')}
+          </tbody>
+        </table>
+      </div>
+    `;
+  }
+
+  // فلاتر + المحتوى
+  document.getElementById('mainContent').innerHTML = `
+    <div class="filter-panel">
+      <div class="filter-row">
+        <div class="filter-group"><label>📅 من تاريخ</label><input type="date" id="fromDate" class="filter-input"></div>
+        <div class="filter-group"><label>📅 إلى تاريخ</label><input type="date" id="toDate" class="filter-input"></div>
+        <div class="filter-group"><label>👤 السيلز</label>
+          <select id="salesIdFilter" class="filter-select">
+            <option value="">كل السيلز</option>
+            ${sales.map(s => `<option value="${safeEscape(s.salesId)}">${safeEscape(s.salesName || s.salesId)}</option>`).join('')}
+          </select>
+        </div>
+      </div>
+      <button class="btn-view" onclick="loadReport()">🔄 عرض التقرير</button>
+    </div>
+    ${summaryHtml}
+    ${tableHtml}
+    <div class="footer-note">📊 التقرير يعتمد على أعمدة المحصّل (R:Y) في الفواتير — التحويل للـ LE بسعر الصرف بتاريخ التنفيذ.</div>
+  `;
+
+  // استعادة قيم الفلاتر
+  if (res._filters) {
+    document.getElementById('fromDate').value = res._filters.fromDate || '';
+    document.getElementById('toDate').value = res._filters.toDate || '';
+    document.getElementById('salesIdFilter').value = res._filters.salesId || '';
+  }
 }
 
-function populateSalesFilter(sales) {
-  const sel = document.getElementById('salesIdFilter');
-  const cur = sel.value;
-  sel.innerHTML = '<option value="">كل السيلز</option>' + sales.map(s =>
-    `<option value="${s.salesId}">${s.salesName || s.salesId}</option>`
-  ).join('');
-  sel.value = cur;
-}
-
-function showDetails(salesId, salesName) {
+// ============================================================
+// 📄 تفاصيل الفواتير
+// ============================================================
+async function showDetails(salesId, salesName) {
   document.getElementById('modalTitle').textContent = '📄 فواتير: ' + (salesName || salesId);
   document.getElementById('detailsBody').innerHTML = '<tr><td colspan="11">جاري التحميل...</td></tr>';
   document.getElementById('detailsModal').classList.add('open');
-  api('getSalesCollectionDetails', { centerName: CENTER_NAME, salesId })
-    .then(res => {
-      if (!res.success) { alert(res.message); return; }
-      document.getElementById('detailsBody').innerHTML = res.invoices.map(inv => `
-        <tr>
-          <td>${inv.voucherNo}</td><td>${inv.activeDate || inv.issueDate}</td>
-          <td>${inv.cash.USD}</td><td>${inv.cash.EUR}</td><td>${inv.cash.GBP}</td><td>${inv.cash.LE}</td>
-          <td>${inv.visa.USD}</td><td>${inv.visa.EUR}</td><td>${inv.visa.GBP}</td><td>${inv.visa.LE}</td>
-          <td>${inv.rest}</td>
-        </tr>
-      `).join('') || '<tr><td colspan="11">لا فواتير</td></tr>';
+
+  try {
+    const res = await jsonp('getSalesCollectionDetails', {
+      centerName: currentUser?.centerName || '',
+      salesId
     });
+    if (!res || res.success === false) {
+      document.getElementById('detailsBody').innerHTML = `<tr><td colspan="11">⚠️ ${safeEscape(res?.message || 'خطأ')}</td></tr>`;
+      return;
+    }
+    const invoices = res.invoices || [];
+    document.getElementById('detailsBody').innerHTML = invoices.length
+      ? invoices.map(inv => `
+          <tr>
+            <td>${safeEscape(inv.voucherNo)}</td>
+            <td>${safeEscape(inv.activeDate || inv.issueDate)}</td>
+            <td>${inv.cash.USD}</td><td>${inv.cash.EUR}</td><td>${inv.cash.GBP}</td><td>${inv.cash.LE}</td>
+            <td>${inv.visa.USD}</td><td>${inv.visa.EUR}</td><td>${inv.visa.GBP}</td><td>${inv.visa.LE}</td>
+            <td>${inv.rest}</td>
+          </tr>
+        `).join('')
+      : '<tr><td colspan="11">لا توجد فواتير</td></tr>';
+  } catch(e) {
+    document.getElementById('detailsBody').innerHTML = `<tr><td colspan="11">⚠️ ${safeEscape(e.message)}</td></tr>`;
+  }
 }
 
-function closeModal() { document.getElementById('detailsModal').classList.remove('open'); }
+function closeDetailsModal() {
+  document.getElementById('detailsModal').classList.remove('open');
+}
 
-// تحميل أولي
-document.getElementById('toDate').value = new Date().toISOString().slice(0,10);
-loadReport();
+// ============================================================
+// 🚀 التهيئة
+// ============================================================
+document.addEventListener('DOMContentLoaded', () => {
+  if (!Session.checkValidity()) return;
+  currentUser = Session.getUser();
+  if (!currentUser) { location.href = 'index.html'; return; }
+
+  document.getElementById('userNameDisplay').textContent = currentUser.name || 'محاسب';
+  document.getElementById('headerInfo').innerHTML = `
+    <div class="info-item"><span class="label">🏢 المركز:</span><span class="value">${safeEscape(currentUser.centerName || '—')}</span></div>
+    <div class="info-item"><span class="label">📍 الفرع:</span><span class="value">${safeEscape(currentUser.branchName || '—')}</span></div>
+  `;
+
+  const allowedTypes = ['Accountant', 'Admin', 'AccountantManager', 'FinancialManager'];
+  if (!allowedTypes.includes(currentUser.type)) {
+    showAlert('⚠️ ليس لديك صلاحية للدخول إلى هذه الصفحة');
+    setTimeout(() => { location.href = 'Dashboard.html'; }, 1500);
+    return;
+  }
+
+  // تحميل أولي
+  loadReport();
+});
+
+window.goBack = goBack;
+window.loadReport = loadReport;
+window.showDetails = showDetails;
+window.closeDetailsModal = closeDetailsModal;
 </script>
 </body>
 </html>
