@@ -195,6 +195,7 @@ async function loadInitialData() {
       document.getElementById('mainContent').innerHTML = `<div class="no-data">⚠️ ${safeEscape(res?.message || 'خطأ في التحميل')}</div>`;
       return;
     }
+    window._warnings = res.warnings || [];
     allInvoicesData = res.invoices || [];
     cashCountData = res.cashCount || null;
     renderFilterUI();
@@ -255,7 +256,6 @@ function applyFilters() {
     return true;
   });
 
-  // تجميع حسب السيلز
   const map = {};
   filtered.forEach(inv => {
     if (!map[inv.salesId]) {
@@ -271,11 +271,15 @@ function applyFilters() {
     }
     const s = map[inv.salesId];
     s.invoicesCount++;
+
+    // ✅ نجمع التفصيل للعرض فقط
     s.cash.USD += inv.cash.USD; s.cash.EUR += inv.cash.EUR;
     s.cash.GBP += inv.cash.GBP; s.cash.LE += inv.cash.LE;
     s.visa.USD += inv.visa.USD; s.visa.EUR += inv.visa.EUR;
     s.visa.GBP += inv.visa.GBP; s.visa.LE += inv.visa.LE;
-    s.totalLE += inv.totalLE;
+
+    // ✅ الإجمالي بالجنيه = paidLE المحوّل (المطابق AnnualBudget)
+    s.totalLE += inv.paidLE;
     s.restSum += inv.rest;
   });
 
@@ -298,6 +302,14 @@ function applyFilters() {
 }
 
 function renderReport(sales, summary, filteredInvoices) {
+  // 1) تحذيرات أسعار الصرف (إن وُجدت)
+  const warnHtml = (window._warnings || []).length
+    ? `<div style="background:#fee2e2;border:1px solid #dc2626;border-radius:12px;padding:12px;margin-bottom:16px;color:#991b1b;font-size:13px;">
+        ⚠️ تحذيرات أسعار الصرف: ${safeEscape(window._warnings.join(' | '))}
+      </div>`
+    : '';
+
+  // 2) بطاقات الملخص
   let summaryHtml = `
     <div class="summary">
       <div class="box gold"><div class="label">إجمالي المحصّل (LE)</div><div class="val">${fmt(summary.totalLE) || '0.00'}</div></div>
@@ -310,6 +322,7 @@ function renderReport(sales, summary, filteredInvoices) {
   }
   summaryHtml += `</div>`;
 
+  // 3) جدول السيلز
   let tableHtml = '';
   if (!sales.length) {
     tableHtml = '<div class="no-data">📭 لا توجد بيانات في الفترة المحددة</div>';
@@ -340,7 +353,8 @@ function renderReport(sales, summary, filteredInvoices) {
     `;
   }
 
-  document.getElementById('reportArea').innerHTML = summaryHtml + tableHtml;
+  // 4) عرض الكل
+  document.getElementById('reportArea').innerHTML = warnHtml + summaryHtml + tableHtml;
 }
 
 // ============================================================
