@@ -38,7 +38,6 @@
     .filter-select:focus,.filter-input:focus{border-color:var(--teal);outline:none;}
     .btn-view{background:linear-gradient(135deg,var(--teal),#0f766e);color:white;padding:12px 24px;border:none;border-radius:40px;font-weight:700;font-size:14px;cursor:pointer;transition:all .2s;width:100%;margin-top:10px;font-family:'Cairo',sans-serif;}
     .btn-view:hover{transform:translateY(-2px);box-shadow:0 4px 12px rgba(13,148,136,.4);}
-    .btn-view:disabled{opacity:.5;cursor:not-allowed;transform:none;}
 
     .summary{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:12px;margin-bottom:20px;}
     .summary .box{background:#f8fafc;border-radius:12px;padding:16px;text-align:center;border:1px solid var(--border);}
@@ -64,7 +63,6 @@
     .modal-box{background:white;width:92%;max-width:1000px;border-radius:22px;padding:26px;max-height:85vh;overflow:auto;box-shadow:0 20px 40px rgba(0,0,0,.3);}
     .modal-title{font-size:18px;font-weight:800;margin-bottom:16px;color:var(--navy);display:flex;justify-content:space-between;align-items:center;}
     .btn-close{background:#dc2626;color:white;border:none;border-radius:8px;padding:6px 12px;cursor:pointer;font-family:'Cairo',sans-serif;font-weight:700;}
-    .footer-note{margin-top:32px;text-align:center;padding:16px;background:#f8fafc;border-radius:var(--radius);color:#5a6a8a;font-size:12px;}
     @media(max-width:600px){.filter-row{grid-template-columns:1fr;}.header-center{display:none;}}
   </style>
   <script src="config.js"></script>
@@ -83,7 +81,7 @@
     </div>
   </div>
   <div class="content" id="mainContent">
-    <div class="loader"><div class="spinner"></div>جاري التحميل...</div>
+    <div class="loader"><div class="spinner"></div>جاري تحميل البيانات...</div>
   </div>
 </div>
 
@@ -110,9 +108,11 @@
 
 <script>
 let currentUser = null;
+let allInvoicesData = [];   // ✅ كل الفواتير المحملة مرة واحدة
+let cashCountData = null;
 
 // ============================================================
-// ✅ نفس آلية AccountantDashboard.html
+// ✅ نفس آلية باقي الملفات
 // ============================================================
 function getSyncedUser() {
   const u = (typeof Session !== 'undefined' && Session.getUser) ? Session.getUser() : currentUser;
@@ -163,9 +163,7 @@ function safeEscape(str) {
   });
 }
 
-function showAlert(m) {
-  alert(m); // أو استخدم نفس modal التنبيه إن وُجد
-}
+function showAlert(m) { alert(m); }
 
 function logout() {
   if (typeof Session !== 'undefined' && Session.logout) Session.logout();
@@ -177,68 +175,141 @@ function goBack() {
   else location.href = 'AccountantDashboard.html';
 }
 
+// ✅ إخفاء الأصفار + تقريب لمنزلتين
+function fmt(val) {
+  const n = Math.round((Number(val) || 0) * 100) / 100;
+  if (n === 0) return '';          // ✅ إخفاء الصفر
+  return n.toFixed(2);             // ✅ منزلتان عشريتان
+}
+
 // ============================================================
-// 📊 تحميل التقرير
+// 📥 تحميل البيانات مرة واحدة فقط عند فتح الصفحة
 // ============================================================
-async function loadReport() {
-  // ✅ حفظ قيم الفلاتر الحالية (قبل إعادة الرسم)
-  const todayISO = new Date().toISOString().slice(0, 10);
-  let _from = document.getElementById('fromDate')?.value || '';
-  let _to = document.getElementById('toDate')?.value || '';
-  const _sid = document.getElementById('salesIdFilter')?.value || '';
-
-  // ✅ إذا كانت الحقول فارغة (أول تحميل)، نضع تاريخ اليوم
-  if (!_from) _from = todayISO;
-  if (!_to) _to = todayISO;
-
-  document.getElementById('mainContent').innerHTML = '<div class="loader"><div class="spinner"></div>جاري تحميل التقرير...</div>';
-
+async function loadInitialData() {
+  document.getElementById('mainContent').innerHTML = '<div class="loader"><div class="spinner"></div>جاري تحميل البيانات مرة واحدة...</div>';
   try {
-    const res = await jsonp('getSalesCollectionsReport', {
-      centerName: currentUser?.centerName || '',
-      fromDate: _from,
-      toDate: _to,
-      salesId: _sid
+    const res = await jsonp('getSalesCollectionsRawData', {
+      centerName: currentUser?.centerName || ''
     });
-
     if (!res || res.success === false) {
       document.getElementById('mainContent').innerHTML = `<div class="no-data">⚠️ ${safeEscape(res?.message || 'خطأ في التحميل')}</div>`;
       return;
     }
-
-    // ✅ تمرير القيم المحفوظة لـ renderPage لضمان عدم مسحها
-    res._filters = { fromDate: _from, toDate: _to, salesId: _sid };
-    renderPage(res);
+    allInvoicesData = res.invoices || [];
+    cashCountData = res.cashCount || null;
+    renderFilterUI();
+    applyFilters(); // عرض أولي بدون فلترة
   } catch(e) {
     document.getElementById('mainContent').innerHTML = `<div class="no-data">⚠️ ${safeEscape(e.message)}</div>`;
   }
 }
-function renderPage(res) {
-  const sum = res.summary || {};
-  const sales = res.sales || [];
-  const cc = res.cashCount;
+
+// ============================================================
+// 🎨 واجهة الفلاتر + الجدول
+// ============================================================
+function renderFilterUI() {
   const todayISO = new Date().toISOString().slice(0, 10);
-  const fFrom = res._filters?.fromDate || todayISO;
-  const fTo   = res._filters?.toDate || todayISO;
-  const fSid  = res._filters?.salesId || '';
+  // قائمة السيلز الفريدة (من كل البيانات)
+  const salesMap = {};
+  allInvoicesData.forEach(inv => {
+    if (!salesMap[inv.salesId]) salesMap[inv.salesId] = inv.salesName || inv.salesId;
+  });
+  const salesOptions = Object.entries(salesMap)
+    .map(([id, name]) => `<option value="${safeEscape(id)}">${safeEscape(name)}</option>`)
+    .join('');
 
-  // دالة تقريب لعرض منزلتين عشريتين
-  const fmt = n => (Math.round((Number(n) || 0) * 100) / 100).toFixed(2);
+  document.getElementById('mainContent').innerHTML = `
+    <div class="filter-panel">
+      <div class="filter-row">
+        <div class="filter-group"><label>📅 من تاريخ</label><input type="date" id="fromDate" class="filter-input"></div>
+        <div class="filter-group"><label>📅 إلى تاريخ</label><input type="date" id="toDate" class="filter-input"></div>
+        <div class="filter-group"><label>👤 السيلز</label>
+          <select id="salesIdFilter" class="filter-select">
+            <option value="">كل السيلز</option>
+            ${salesOptions}
+          </select>
+        </div>
+      </div>
+      <button class="btn-view" onclick="applyFilters()">🔄 عرض التقرير (فلترة فورية)</button>
+    </div>
+    <div id="reportArea"></div>
+  `;
 
-  // 1) بطاقات الملخص
+  // وضع تاريخ اليوم افتراضياً
+  document.getElementById('fromDate').value = todayISO;
+  document.getElementById('toDate').value = todayISO;
+}
+
+// ✅ فلترة فورية من الذاكرة (بدون سيرفر)
+function applyFilters() {
+  const fromDate = document.getElementById('fromDate')?.value || '';
+  const toDate = document.getElementById('toDate')?.value || '';
+  const salesId = document.getElementById('salesIdFilter')?.value || '';
+
+  const fromTs = fromDate ? new Date(fromDate).getTime() : 0;
+  const toTs = toDate ? new Date(toDate).getTime() + 86400000 : Infinity;
+
+  const filtered = allInvoicesData.filter(inv => {
+    if (inv.ts < fromTs || inv.ts > toTs) return false;
+    if (salesId && inv.salesId !== salesId) return false;
+    return true;
+  });
+
+  // تجميع حسب السيلز
+  const map = {};
+  filtered.forEach(inv => {
+    if (!map[inv.salesId]) {
+      map[inv.salesId] = {
+        salesId: inv.salesId,
+        salesName: inv.salesName,
+        invoicesCount: 0,
+        cash: { USD:0, EUR:0, GBP:0, LE:0 },
+        visa: { USD:0, EUR:0, GBP:0, LE:0 },
+        totalLE: 0,
+        restSum: 0
+      };
+    }
+    const s = map[inv.salesId];
+    s.invoicesCount++;
+    s.cash.USD += inv.cash.USD; s.cash.EUR += inv.cash.EUR;
+    s.cash.GBP += inv.cash.GBP; s.cash.LE += inv.cash.LE;
+    s.visa.USD += inv.visa.USD; s.visa.EUR += inv.visa.EUR;
+    s.visa.GBP += inv.visa.GBP; s.visa.LE += inv.visa.LE;
+    s.totalLE += inv.totalLE;
+    s.restSum += inv.rest;
+  });
+
+  const sales = Object.values(map).map(s => ({
+    ...s,
+    cash: { USD: Math.round(s.cash.USD*100)/100, EUR: Math.round(s.cash.EUR*100)/100, GBP: Math.round(s.cash.GBP*100)/100, LE: Math.round(s.cash.LE*100)/100 },
+    visa: { USD: Math.round(s.visa.USD*100)/100, EUR: Math.round(s.visa.EUR*100)/100, GBP: Math.round(s.visa.GBP*100)/100, LE: Math.round(s.visa.LE*100)/100 },
+    totalLE: Math.round(s.totalLE*100)/100,
+    restSum: Math.round(s.restSum*100)/100
+  })).sort((a,b) => b.totalLE - a.totalLE);
+
+  const summary = {
+    totalSales: sales.length,
+    totalInvoices: sales.reduce((a,s)=>a+s.invoicesCount,0),
+    totalLE: Math.round(sales.reduce((a,s)=>a+s.totalLE,0)*100)/100,
+    totalRest: Math.round(sales.reduce((a,s)=>a+s.restSum,0)*100)/100
+  };
+
+  renderReport(sales, summary, filtered);
+}
+
+function renderReport(sales, summary, filteredInvoices) {
   let summaryHtml = `
     <div class="summary">
-      <div class="box gold"><div class="label">إجمالي المحصّل (LE)</div><div class="val">${fmt(sum.totalLE)}</div></div>
-      <div class="box"><div class="label">عدد السيلز</div><div class="val">${sum.totalSales || 0}</div></div>
-      <div class="box"><div class="label">عدد الفواتير</div><div class="val">${sum.totalInvoices || 0}</div></div>
-      <div class="box red"><div class="label">المتبقي على الزبائن</div><div class="val">${fmt(sum.totalRest)}</div></div>
+      <div class="box gold"><div class="label">إجمالي المحصّل (LE)</div><div class="val">${fmt(summary.totalLE) || '0.00'}</div></div>
+      <div class="box"><div class="label">عدد السيلز</div><div class="val">${summary.totalSales}</div></div>
+      <div class="box"><div class="label">عدد الفواتير</div><div class="val">${summary.totalInvoices}</div></div>
+      <div class="box red"><div class="label">المتبقي على الزبائن</div><div class="val">${fmt(summary.totalRest) || '0.00'}</div></div>
   `;
-  if (cc) {
-    summaryHtml += `<div class="box green"><div class="label">رصيد الخزينة (LE) - ${safeEscape(cc.date)}</div><div class="val">${fmt(cc.totals?.LE)}</div></div>`;
+  if (cashCountData) {
+    summaryHtml += `<div class="box green"><div class="label">رصيد الخزينة (LE) - ${safeEscape(cashCountData.date)}</div><div class="val">${fmt(cashCountData.totals?.LE) || '0.00'}</div></div>`;
   }
   summaryHtml += `</div>`;
 
-  // 2) جدول السيلز
   let tableHtml = '';
   if (!sales.length) {
     tableHtml = '<div class="no-data">📭 لا توجد بيانات في الفترة المحددة</div>';
@@ -269,59 +340,36 @@ function renderPage(res) {
     `;
   }
 
-  // 3) بناء الفلاتر + المحتوى (بدون الرسالة السفلية)
-  document.getElementById('mainContent').innerHTML = `
-    <div class="filter-panel">
-      <div class="filter-row">
-        <div class="filter-group"><label>📅 من تاريخ</label><input type="date" id="fromDate" class="filter-input" value="${safeEscape(fFrom)}"></div>
-        <div class="filter-group"><label>📅 إلى تاريخ</label><input type="date" id="toDate" class="filter-input" value="${safeEscape(fTo)}"></div>
-        <div class="filter-group"><label>👤 السيلز</label>
-          <select id="salesIdFilter" class="filter-select">
-            <option value="">كل السيلز</option>
-            ${sales.map(s => `<option value="${safeEscape(s.salesId)}" ${s.salesId === fSid ? 'selected' : ''}>${safeEscape(s.salesName || s.salesId)}</option>`).join('')}
-          </select>
-        </div>
-      </div>
-      <button class="btn-view" onclick="loadReport()">🔄 عرض التقرير</button>
-    </div>
-    ${summaryHtml}
-    ${tableHtml}
-  `;
+  document.getElementById('reportArea').innerHTML = summaryHtml + tableHtml;
 }
 
+// ============================================================
+// 📄 عرض فواتير سيلز (من الذاكرة — بدون سيرفر)
+// ============================================================
+function showDetails(salesId, salesName) {
+  const fromDate = document.getElementById('fromDate')?.value || '';
+  const toDate = document.getElementById('toDate')?.value || '';
+  const fromTs = fromDate ? new Date(fromDate).getTime() : 0;
+  const toTs = toDate ? new Date(toDate).getTime() + 86400000 : Infinity;
 
-// ============================================================
-// 📄 تفاصيل الفواتير
-// ============================================================
-async function showDetails(salesId, salesName) {
+  const invoices = allInvoicesData.filter(inv =>
+    inv.salesId === salesId && inv.ts >= fromTs && inv.ts <= toTs
+  );
+
   document.getElementById('modalTitle').textContent = '📄 فواتير: ' + (salesName || salesId);
-  document.getElementById('detailsBody').innerHTML = '<tr><td colspan="11">جاري التحميل...</td></tr>';
-  document.getElementById('detailsModal').classList.add('open');
+  document.getElementById('detailsBody').innerHTML = invoices.length
+    ? invoices.map(inv => `
+        <tr>
+          <td>${safeEscape(inv.voucherNo)}</td>
+          <td>${safeEscape(inv.activeDate || inv.issueDate)}</td>
+          <td>${fmt(inv.cash.USD)}</td><td>${fmt(inv.cash.EUR)}</td><td>${fmt(inv.cash.GBP)}</td><td>${fmt(inv.cash.LE)}</td>
+          <td>${fmt(inv.visa.USD)}</td><td>${fmt(inv.visa.EUR)}</td><td>${fmt(inv.visa.GBP)}</td><td>${fmt(inv.visa.LE)}</td>
+          <td>${fmt(inv.rest)}</td>
+        </tr>
+      `).join('')
+    : '<tr><td colspan="11">لا توجد فواتير في هذه الفترة</td></tr>';
 
-  try {
-    const res = await jsonp('getSalesCollectionDetails', {
-      centerName: currentUser?.centerName || '',
-      salesId
-    });
-    if (!res || res.success === false) {
-      document.getElementById('detailsBody').innerHTML = `<tr><td colspan="11">⚠️ ${safeEscape(res?.message || 'خطأ')}</td></tr>`;
-      return;
-    }
-    const invoices = res.invoices || [];
-    document.getElementById('detailsBody').innerHTML = invoices.length
-      ? invoices.map(inv => `
-          <tr>
-            <td>${safeEscape(inv.voucherNo)}</td>
-            <td>${safeEscape(inv.activeDate || inv.issueDate)}</td>
-            <td>${inv.cash.USD}</td><td>${inv.cash.EUR}</td><td>${inv.cash.GBP}</td><td>${inv.cash.LE}</td>
-            <td>${inv.visa.USD}</td><td>${inv.visa.EUR}</td><td>${inv.visa.GBP}</td><td>${inv.visa.LE}</td>
-            <td>${inv.rest}</td>
-          </tr>
-        `).join('')
-      : '<tr><td colspan="11">لا توجد فواتير</td></tr>';
-  } catch(e) {
-    document.getElementById('detailsBody').innerHTML = `<tr><td colspan="11">⚠️ ${safeEscape(e.message)}</td></tr>`;
-  }
+  document.getElementById('detailsModal').classList.add('open');
 }
 
 function closeDetailsModal() {
@@ -349,12 +397,11 @@ document.addEventListener('DOMContentLoaded', () => {
     return;
   }
 
-  // تحميل أولي
-  loadReport();
+  loadInitialData();
 });
 
 window.goBack = goBack;
-window.loadReport = loadReport;
+window.applyFilters = applyFilters;
 window.showDetails = showDetails;
 window.closeDetailsModal = closeDetailsModal;
 </script>
