@@ -1,0 +1,160 @@
+<!DOCTYPE html>
+<html dir="rtl" lang="ar">
+<head>
+<meta charset="UTF-8">
+<title>تحصيلات السيلز</title>
+<style>
+  body { font-family: 'Segoe UI', Tahoma, sans-serif; background: #f0f2f5; margin: 0; padding: 20px; }
+  .card { background: #fff; border-radius: 12px; padding: 20px; margin-bottom: 16px; box-shadow: 0 2px 8px rgba(0,0,0,.06); }
+  .filters { display: flex; gap: 12px; flex-wrap: wrap; }
+  .filters input, .filters select, .filters button { padding: 8px 12px; border: 1px solid #ddd; border-radius: 8px; font-size: 14px; }
+  .filters button { background: #0d6efd; color: #fff; border: none; cursor: pointer; }
+  .summary { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 12px; }
+  .summary .box { background: #f8f9fa; border-radius: 8px; padding: 14px; text-align: center; }
+  .summary .box .label { font-size: 13px; color: #666; }
+  .summary .box .val { font-size: 20px; font-weight: 700; color: #0d6efd; margin-top: 4px; }
+  table { width: 100%; border-collapse: collapse; }
+  th, td { padding: 8px; border-bottom: 1px solid #eee; text-align: center; font-size: 13px; }
+  th { background: #f1f3f5; font-weight: 600; }
+  tr:hover { background: #f8f9fa; cursor: pointer; }
+  .badge { display: inline-block; background: #e7f1ff; color: #0d6efd; padding: 2px 8px; border-radius: 6px; font-size: 12px; }
+  .modal { display: none; position: fixed; inset: 0; background: rgba(0,0,0,.5); justify-content: center; align-items: center; z-index: 999; }
+  .modal.open { display: flex; }
+  .modal .box { background: #fff; border-radius: 12px; padding: 20px; width: 90%; max-width: 800px; max-height: 85vh; overflow: auto; }
+  .btn-close { float: left; background: #dc3545; color: #fff; border: none; border-radius: 6px; padding: 4px 10px; cursor: pointer; }
+  .loading { text-align: center; padding: 20px; color: #666; }
+</style>
+</head>
+<body>
+
+<div class="card">
+  <h2>📊 تحصيلات السيلز</h2>
+  <div class="filters">
+    <input type="date" id="fromDate">
+    <input type="date" id="toDate">
+    <select id="salesIdFilter"><option value="">كل السيلز</option></select>
+    <button onclick="loadReport()">عرض</button>
+  </div>
+</div>
+
+<div class="card" id="summaryCard" style="display:none">
+  <div class="summary" id="summaryBoxes"></div>
+</div>
+
+<div class="card" id="tableCard" style="display:none">
+  <table id="salesTable">
+    <thead><tr>
+      <th>السيلز</th><th>عدد الفواتير</th><th>نقدي $</th><th>نقدي €</th><th>نقدي £</th><th>نقدي LE</th>
+      <th>فيزا $</th><th>فيزا €</th><th>فيزا £</th><th>فيزا LE</th>
+      <th>الإجمالي (LE)</th><th>المتبقي على الزبائن</th>
+    </tr></thead>
+    <tbody id="salesBody"></tbody>
+  </table>
+</div>
+
+<div class="modal" id="detailsModal">
+  <div class="box">
+    <button class="btn-close" onclick="closeModal()">✖</button>
+    <h3 id="modalTitle"></h3>
+    <table>
+      <thead><tr>
+        <th>الفاتورة</th><th>التاريخ</th><th>نقدي $</th><th>نقدي €</th><th>نقدي £</th><th>نقدي LE</th>
+        <th>فيزا $</th><th>فيزا €</th><th>فيزا £</th><th>فيزا LE</th><th>المتبقي</th>
+      </tr></thead>
+      <tbody id="detailsBody"></tbody>
+    </table>
+  </div>
+</div>
+
+<script>
+const CENTER_NAME = 'اسم المركز هنا'; // ⚠️ عدّله
+
+function api(action, data) {
+  return fetch('/exec', {
+    method: 'POST',
+    body: JSON.stringify({ action, ...data })
+  }).then(r => r.json());
+}
+
+function loadReport() {
+  const fromDate = document.getElementById('fromDate').value;
+  const toDate = document.getElementById('toDate').value;
+  const salesId = document.getElementById('salesIdFilter').value;
+  document.getElementById('summaryCard').style.display = 'none';
+  document.getElementById('tableCard').style.display = 'none';
+  api('getSalesCollectionsReport', { centerName: CENTER_NAME, fromDate, toDate, salesId })
+    .then(res => {
+      if (!res.success) { alert(res.message); return; }
+      renderSummary(res.summary, res.cashCount);
+      renderTable(res.sales);
+      populateSalesFilter(res.sales);
+    });
+}
+
+function renderSummary(sum, cc) {
+  const boxes = [
+    { label: 'إجمالي المحصّل (LE)', val: sum.totalLE.toFixed(2) },
+    { label: 'عدد السيلز', val: sum.totalSales },
+    { label: 'عدد الفواتير', val: sum.totalInvoices },
+    { label: 'المتبقي على الزبائن', val: sum.totalRest.toFixed(2) },
+  ];
+  if (cc) {
+    boxes.push({ label: 'رصيد الخزينة (LE) - ' + cc.date, val: (cc.totals.LE||0).toFixed(2) });
+  }
+  document.getElementById('summaryBoxes').innerHTML = boxes.map(b =>
+    `<div class="box"><div class="label">${b.label}</div><div class="val">${b.val}</div></div>`
+  ).join('');
+  document.getElementById('summaryCard').style.display = 'block';
+}
+
+function renderTable(sales) {
+  const body = document.getElementById('salesBody');
+  if (!sales.length) { body.innerHTML = '<tr><td colspan="12">لا توجد بيانات</td></tr>'; document.getElementById('tableCard').style.display='block'; return; }
+  body.innerHTML = sales.map(s => `
+    <tr onclick="showDetails('${s.salesId}','${s.salesName}')">
+      <td><span class="badge">${s.salesName || s.salesId}</span></td>
+      <td>${s.invoicesCount}</td>
+      <td>${s.cash.USD}</td><td>${s.cash.EUR}</td><td>${s.cash.GBP}</td><td>${s.cash.LE}</td>
+      <td>${s.visa.USD}</td><td>${s.visa.EUR}</td><td>${s.visa.GBP}</td><td>${s.visa.LE}</td>
+      <td><b>${s.totalLE.toFixed(2)}</b></td>
+      <td>${s.restSum.toFixed(2)}</td>
+    </tr>
+  `).join('');
+  document.getElementById('tableCard').style.display = 'block';
+}
+
+function populateSalesFilter(sales) {
+  const sel = document.getElementById('salesIdFilter');
+  const cur = sel.value;
+  sel.innerHTML = '<option value="">كل السيلز</option>' + sales.map(s =>
+    `<option value="${s.salesId}">${s.salesName || s.salesId}</option>`
+  ).join('');
+  sel.value = cur;
+}
+
+function showDetails(salesId, salesName) {
+  document.getElementById('modalTitle').textContent = '📄 فواتير: ' + (salesName || salesId);
+  document.getElementById('detailsBody').innerHTML = '<tr><td colspan="11">جاري التحميل...</td></tr>';
+  document.getElementById('detailsModal').classList.add('open');
+  api('getSalesCollectionDetails', { centerName: CENTER_NAME, salesId })
+    .then(res => {
+      if (!res.success) { alert(res.message); return; }
+      document.getElementById('detailsBody').innerHTML = res.invoices.map(inv => `
+        <tr>
+          <td>${inv.voucherNo}</td><td>${inv.activeDate || inv.issueDate}</td>
+          <td>${inv.cash.USD}</td><td>${inv.cash.EUR}</td><td>${inv.cash.GBP}</td><td>${inv.cash.LE}</td>
+          <td>${inv.visa.USD}</td><td>${inv.visa.EUR}</td><td>${inv.visa.GBP}</td><td>${inv.visa.LE}</td>
+          <td>${inv.rest}</td>
+        </tr>
+      `).join('') || '<tr><td colspan="11">لا فواتير</td></tr>';
+    });
+}
+
+function closeModal() { document.getElementById('detailsModal').classList.remove('open'); }
+
+// تحميل أولي
+document.getElementById('toDate').value = new Date().toISOString().slice(0,10);
+loadReport();
+</script>
+</body>
+</html>
