@@ -105,7 +105,32 @@
     </div>
   </div>
 </div>
-
+<!-- Modal تسليم جديد -->
+<div id="deliveryModal" class="modal">
+  <div class="modal-box" style="max-width:600px">
+    <div class="modal-title">
+      <span id="deliveryTitle">➕ تسليم جديد</span>
+      <button class="btn-close" onclick="closeDeliveryModal()">✖ إغلاق</button>
+    </div>
+    <div style="display:grid;grid-template-columns:repeat(2,1fr);gap:10px;margin-bottom:12px">
+      <div class="filter-group"><label>📅 التاريخ</label><input type="date" id="delDate" class="filter-input"></div>
+      <div class="filter-group"><label>👤 السيلز</label><input type="text" id="delSalesName" class="filter-input" readonly></div>
+      <input type="hidden" id="delSalesId">
+    </div>
+    <div style="display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin-bottom:10px">
+      <div class="filter-group"><label>نقدي $</label><input type="number" step="0.01" id="delCashUSD" class="filter-input"></div>
+      <div class="filter-group"><label>نقدي €</label><input type="number" step="0.01" id="delCashEUR" class="filter-input"></div>
+      <div class="filter-group"><label>نقدي £</label><input type="number" step="0.01" id="delCashGBP" class="filter-input"></div>
+      <div class="filter-group"><label>نقدي LE</label><input type="number" step="0.01" id="delCashLE" class="filter-input"></div>
+      <div class="filter-group"><label>فيزا $</label><input type="number" step="0.01" id="delVisaUSD" class="filter-input"></div>
+      <div class="filter-group"><label>فيزا €</label><input type="number" step="0.01" id="delVisaEUR" class="filter-input"></div>
+      <div class="filter-group"><label>فيزا £</label><input type="number" step="0.01" id="delVisaGBP" class="filter-input"></div>
+      <div class="filter-group"><label>فيزا LE</label><input type="number" step="0.01" id="delVisaLE" class="filter-input"></div>
+    </div>
+    <div class="filter-group" style="margin-bottom:10px"><label>ملاحظات</label><input type="text" id="delNotes" class="filter-input"></div>
+    <button class="btn-view" onclick="saveDelivery()">💾 حفظ التسليم</button>
+  </div>
+</div>
 <script>
 let currentUser = null;
 let allInvoicesData = [];   // ✅ كل الفواتير المحملة مرة واحدة
