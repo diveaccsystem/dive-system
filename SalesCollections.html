@@ -225,8 +225,10 @@ function fmt(val) {
 async function loadInitialData() {
   document.getElementById('mainContent').innerHTML = '<div class="loader"><div class="spinner"></div>جاري تحميل البيانات...</div>';
   try {
-    await jsonp('autoPostVisaDeliveries', { centerName: currentUser?.centerName || '' });
-    // جلب الفواتير والتسليمات معاً (بالتوازي)
+    // ✅ تشغيل ترحيل الفيزا في الخلفية (بدون انتظار)
+    jsonp('autoPostVisaDeliveries', { centerName: currentUser?.centerName || '' }).catch(() => {});
+
+    // ✅ جلب الفواتير والتسليمات معاً
     const [invRes, delRes] = await Promise.all([
       jsonp('getSalesCollectionsRawData', { centerName: currentUser?.centerName || '' }),
       jsonp('getSalesDeliveries', { centerName: currentUser?.centerName || '' })
