@@ -110,7 +110,8 @@
 let currentUser = null;
 let allInvoicesData = [];   // ✅ كل الفواتير المحملة مرة واحدة
 let cashCountData = null;
-
+let allDeliveriesData = [];
+  
 // ============================================================
 // ✅ نفس آلية باقي الملفات
 // ============================================================
@@ -186,25 +187,30 @@ function fmt(val) {
 // 📥 تحميل البيانات مرة واحدة فقط عند فتح الصفحة
 // ============================================================
 async function loadInitialData() {
-  document.getElementById('mainContent').innerHTML = '<div class="loader"><div class="spinner"></div>جاري تحميل البيانات مرة واحدة...</div>';
+  document.getElementById('mainContent').innerHTML = '<div class="loader"><div class="spinner"></div>جاري تحميل البيانات...</div>';
   try {
-    const res = await jsonp('getSalesCollectionsRawData', {
-      centerName: currentUser?.centerName || ''
-    });
-    if (!res || res.success === false) {
-      document.getElementById('mainContent').innerHTML = `<div class="no-data">⚠️ ${safeEscape(res?.message || 'خطأ في التحميل')}</div>`;
+    // جلب الفواتير والتسليمات معاً (بالتوازي)
+    const [invRes, delRes] = await Promise.all([
+      jsonp('getSalesCollectionsRawData', { centerName: currentUser?.centerName || '' }),
+      jsonp('getSalesDeliveries', { centerName: currentUser?.centerName || '' })
+    ]);
+
+    if (!invRes || invRes.success === false) {
+      document.getElementById('mainContent').innerHTML = `<div class="no-data">⚠️ ${safeEscape(invRes?.message || 'خطأ في التحميل')}</div>`;
       return;
     }
-    window._warnings = res.warnings || [];
-    allInvoicesData = res.invoices || [];
-    cashCountData = res.cashCount || null;
+
+    allInvoicesData = invRes.invoices || [];
+    cashCountData = invRes.cashCount || null;
+    window._warnings = invRes.warnings || [];
+    allDeliveriesData = (delRes && delRes.success) ? (delRes.deliveries || []) : [];
+
     renderFilterUI();
-    applyFilters(); // عرض أولي بدون فلترة
+    applyFilters();
   } catch(e) {
     document.getElementById('mainContent').innerHTML = `<div class="no-data">⚠️ ${safeEscape(e.message)}</div>`;
   }
 }
-
 // ============================================================
 // 🎨 واجهة الفلاتر + الجدول
 // ============================================================
@@ -250,12 +256,22 @@ function applyFilters() {
   const fromTs = fromDate ? new Date(fromDate).getTime() : 0;
   const toTs = toDate ? new Date(toDate).getTime() + 86400000 : Infinity;
 
+  // 1) فلترة الفواتير
   const filtered = allInvoicesData.filter(inv => {
     if (inv.ts < fromTs || inv.ts > toTs) return false;
     if (salesId && inv.salesId !== salesId) return false;
     return true;
   });
 
+  // 2) فلترة التسليمات (من الذاكرة)
+  const filteredDeliveries = (allDeliveriesData || []).filter(d => {
+    const ts = d.ts || new Date(d.date).getTime();
+    if (ts < fromTs || ts > toTs) return false;
+    if (salesId && d.salesId !== salesId) return false;
+    return true;
+  });
+
+  // 3) تجميع المحصّل
   const map = {};
   filtered.forEach(inv => {
     if (!map[inv.salesId]) {
@@ -265,42 +281,121 @@ function applyFilters() {
         invoicesCount: 0,
         cash: { USD:0, EUR:0, GBP:0, LE:0 },
         visa: { USD:0, EUR:0, GBP:0, LE:0 },
-        totalLE: 0,
+        collectedLE: 0,
+        deliveredLE: 0,
         restSum: 0
       };
     }
     const s = map[inv.salesId];
     s.invoicesCount++;
-
-    // ✅ نجمع التفصيل للعرض فقط
     s.cash.USD += inv.cash.USD; s.cash.EUR += inv.cash.EUR;
     s.cash.GBP += inv.cash.GBP; s.cash.LE += inv.cash.LE;
     s.visa.USD += inv.visa.USD; s.visa.EUR += inv.visa.EUR;
     s.visa.GBP += inv.visa.GBP; s.visa.LE += inv.visa.LE;
-
-    // ✅ الإجمالي بالجنيه = paidLE المحوّل (المطابق AnnualBudget)
-    s.totalLE += inv.paidLE;
+    s.collectedLE += inv.paidLE;
     s.restSum += inv.rest;
   });
 
-  const sales = Object.values(map).map(s => ({
-    ...s,
-    cash: { USD: Math.round(s.cash.USD*100)/100, EUR: Math.round(s.cash.EUR*100)/100, GBP: Math.round(s.cash.GBP*100)/100, LE: Math.round(s.cash.LE*100)/100 },
-    visa: { USD: Math.round(s.visa.USD*100)/100, EUR: Math.round(s.visa.EUR*100)/100, GBP: Math.round(s.visa.GBP*100)/100, LE: Math.round(s.visa.LE*100)/100 },
-    totalLE: Math.round(s.totalLE*100)/100,
-    restSum: Math.round(s.restSum*100)/100
-  })).sort((a,b) => b.totalLE - a.totalLE);
+  // 4) إضافة التسليمات
+  filteredDeliveries.forEach(del => {
+    if (!map[del.salesId]) {
+      map[del.salesId] = {
+        salesId: del.salesId,
+        salesName: del.salesName,
+        invoicesCount: 0,
+        cash: { USD:0, EUR:0, GBP:0, LE:0 },
+        visa: { USD:0, EUR:0, GBP:0, LE:0 },
+        collectedLE: 0,
+        deliveredLE: 0,
+        restSum: 0
+      };
+    }
+    map[del.salesId].deliveredLE += del.totalLE;
+  });
+
+  // 5) حساب بذمة السيلز = المحصّل − المسلّم
+  const sales = Object.values(map).map(s => {
+    const pendingLE = Math.round((s.collectedLE - s.deliveredLE) * 100) / 100;
+    return {
+      ...s,
+      cash: { USD: Math.round(s.cash.USD*100)/100, EUR: Math.round(s.cash.EUR*100)/100, GBP: Math.round(s.cash.GBP*100)/100, LE: Math.round(s.cash.LE*100)/100 },
+      visa: { USD: Math.round(s.visa.USD*100)/100, EUR: Math.round(s.visa.EUR*100)/100, GBP: Math.round(s.visa.GBP*100)/100, LE: Math.round(s.visa.LE*100)/100 },
+      collectedLE: Math.round(s.collectedLE*100)/100,
+      deliveredLE: Math.round(s.deliveredLE*100)/100,
+      pendingLE: pendingLE,
+      isDebtor: pendingLE < 0,
+      restSum: Math.round(s.restSum*100)/100
+    };
+  }).sort((a,b) => b.collectedLE - a.collectedLE);
 
   const summary = {
     totalSales: sales.length,
     totalInvoices: sales.reduce((a,s)=>a+s.invoicesCount,0),
-    totalLE: Math.round(sales.reduce((a,s)=>a+s.totalLE,0)*100)/100,
+    totalCollectedLE: Math.round(sales.reduce((a,s)=>a+s.collectedLE,0)*100)/100,
+    totalDeliveredLE: Math.round(sales.reduce((a,s)=>a+s.deliveredLE,0)*100)/100,
+    totalPendingLE: Math.round(sales.reduce((a,s)=>a+s.pendingLE,0)*100)/100,
     totalRest: Math.round(sales.reduce((a,s)=>a+s.restSum,0)*100)/100
   };
 
-  renderReport(sales, summary, filtered);
+  renderReportV2(sales, summary, filteredDeliveries);
 }
+function renderReportV2(sales, summary, deliveries) {
+  const warnHtml = (window._warnings || []).length
+    ? `<div style="background:#fee2e2;border:1px solid #dc2626;border-radius:12px;padding:12px;margin-bottom:16px;color:#991b1b;font-size:13px;">
+        ⚠️ تحذيرات أسعار الصرف: ${safeEscape(window._warnings.join(' | '))}
+      </div>` : '';
 
+  // بطاقات
+  let summaryHtml = `
+    <div class="summary">
+      <div class="box gold"><div class="label">إجمالي المحصّل (LE)</div><div class="val">${fmt(summary.totalCollectedLE) || '0.00'}</div></div>
+      <div class="box green"><div class="label">إجمالي المسلّم (LE)</div><div class="val">${fmt(summary.totalDeliveredLE) || '0.00'}</div></div>
+      <div class="box red"><div class="label">بذمة السيلز (LE)</div><div class="val">${fmt(summary.totalPendingLE) || '0.00'}</div></div>
+      <div class="box"><div class="label">عدد السيلز</div><div class="val">${summary.totalSales}</div></div>
+      <div class="box"><div class="label">عدد الفواتير</div><div class="val">${summary.totalInvoices}</div></div>
+      <div class="box red"><div class="label">المتبقي على الزبائن</div><div class="val">${fmt(summary.totalRest) || '0.00'}</div></div>
+  `;
+  if (summary.cashCount) {
+    summaryHtml += `<div class="box green"><div class="label">رصيد الخزينة (LE) - ${safeEscape(summary.cashCount.date)}</div><div class="val">${fmt(summary.cashCount.totals?.LE) || '0.00'}</div></div>`;
+  }
+  summaryHtml += `</div>`;
+
+  // جدول السيلز — أضف عمودي "المسلّم" و "بذمته"
+  let tableHtml = '';
+  if (!sales.length) {
+    tableHtml = '<div class="no-data">📭 لا توجد بيانات في الفترة المحددة</div>';
+  } else {
+    tableHtml = `
+      <div class="table-wrap">
+        <table>
+          <thead><tr>
+            <th>السيلز</th><th>عدد الفواتير</th>
+            <th>نقدي $</th><th>نقدي €</th><th>نقدي £</th><th>نقدي LE</th>
+            <th>فيزا $</th><th>فيزا €</th><th>فيزا £</th><th>فيزا LE</th>
+            <th>المحصّل (LE)</th><th>المسلّم (LE)</th><th>بذمته (LE)</th>
+            <th>المتبقي على الزبائن</th><th>تسليم</th>
+          </tr></thead>
+          <tbody>
+            ${sales.map(s => `
+              <tr>
+                <td onclick="showDetails('${safeEscape(s.salesId)}','${safeEscape(s.salesName)}')" style="cursor:pointer"><span class="badge">${safeEscape(s.salesName || s.salesId)}</span></td>
+                <td>${s.invoicesCount}</td>
+                <td>${fmt(s.cash.USD)}</td><td>${fmt(s.cash.EUR)}</td><td>${fmt(s.cash.GBP)}</td><td>${fmt(s.cash.LE)}</td>
+                <td>${fmt(s.visa.USD)}</td><td>${fmt(s.visa.EUR)}</td><td>${fmt(s.visa.GBP)}</td><td>${fmt(s.visa.LE)}</td>
+                <td><b>${fmt(s.collectedLE)}</b></td>
+                <td style="color:#16a34a"><b>${fmt(s.deliveredLE) || '0.00'}</b></td>
+                <td style="color:${s.pendingLE < 0 ? '#dc2626' : '#ea580c'}"><b>${fmt(s.pendingLE) || '0.00'}</b></td>
+                <td>${fmt(s.restSum)}</td>
+                <td><button class="action-btn btn-green" style="padding:4px 10px;font-size:11px" onclick="openDeliveryModal('${safeEscape(s.salesId)}','${safeEscape(s.salesName)}')">➕ تسليم</button></td>
+              </tr>
+            `).join('')}
+          </tbody>
+        </table>
+      </div>
+    `;
+  }
+  document.getElementById('reportArea').innerHTML = warnHtml + summaryHtml + tableHtml;
+}
 function renderReport(sales, summary, filteredInvoices) {
   // 1) تحذيرات أسعار الصرف (إن وُجدت)
   const warnHtml = (window._warnings || []).length
@@ -386,6 +481,91 @@ function showDetails(salesId, salesName) {
   document.getElementById('detailsModal').classList.add('open');
 }
 
+// ============================================================
+// 💰 تسليمات السيلز — Modal التسليم
+// ============================================================
+function openDeliveryModal(salesId, salesName) {
+  document.getElementById('delSalesId').value = salesId || '';
+  document.getElementById('delSalesName').value = salesName || '';
+  document.getElementById('delDate').value = new Date().toISOString().slice(0, 10);
+
+  // تصفير الحقول
+  ['delCashUSD','delCashEUR','delCashGBP','delCashLE',
+   'delVisaUSD','delVisaEUR','delVisaGBP','delVisaLE',
+   'delNotes'].forEach(id => {
+    const el = document.getElementById(id);
+    if (el) el.value = '';
+  });
+
+  document.getElementById('deliveryModal').classList.add('open');
+}
+
+function closeDeliveryModal() {
+  document.getElementById('deliveryModal').classList.remove('open');
+}
+
+function saveDelivery() {
+  const salesId = document.getElementById('delSalesId').value;
+  const salesName = document.getElementById('delSalesName').value;
+  const dateISO = document.getElementById('delDate').value;
+
+  if (!salesId || !dateISO) {
+    showAlert('⚠️ التاريخ مطلوب');
+    return;
+  }
+
+  const params = {
+    centerName: currentUser?.centerName || '',
+    dateISO: dateISO,
+    salesId: salesId,
+    salesName: salesName,
+    cashUSD: +document.getElementById('delCashUSD').value || 0,
+    cashEUR: +document.getElementById('delCashEUR').value || 0,
+    cashGBP: +document.getElementById('delCashGBP').value || 0,
+    cashLE:  +document.getElementById('delCashLE').value  || 0,
+    visaUSD: +document.getElementById('delVisaUSD').value || 0,
+    visaEUR: +document.getElementById('delVisaEUR').value || 0,
+    visaGBP: +document.getElementById('delVisaGBP').value || 0,
+    visaLE:  +document.getElementById('delVisaLE').value  || 0,
+    notes: document.getElementById('delNotes').value || '',
+    deliveredTo: 'الخزينة',
+    savedBy: currentUser?.name || '',
+    status: (currentUser?.type === 'Accountant') ? 'Confirmed' : 'Pending'
+  };
+
+  // ✅ التحقق من وجود مبلغ واحد على الأقل
+  const totalInput = params.cashUSD + params.cashEUR + params.cashGBP + params.cashLE +
+                     params.visaUSD + params.visaEUR + params.visaGBP + params.visaLE;
+  if (totalInput <= 0) {
+    showAlert('⚠️ الرجاء إدخال مبلغ واحد على الأقل');
+    return;
+  }
+
+  jsonp('saveSalesDelivery', params)
+    .then(res => {
+      if (!res || res.success === false) {
+        showAlert(res?.message || 'خطأ في الحفظ');
+        return;
+      }
+      closeDeliveryModal();
+      // ✅ إعادة جلب التسليمات (أو تحديث الذاكرة محلياً)
+      // الأسرع: أضف التسليم الجديد إلى allDeliveriesData ثم أعد الفلترة
+      const newDel = {
+        salesId: params.salesId,
+        salesName: params.salesName,
+        date: dateISO,
+        ts: new Date(dateISO).getTime(),
+        totalLE: res.totalLE || 0,
+        status: res.status || params.status
+      };
+      allDeliveriesData.push(newDel);
+      applyFilters();
+    })
+    .catch(e => showAlert('خطأ: ' + e.message));
+}
+
+// تصدير للـ window
+
 function closeDetailsModal() {
   document.getElementById('detailsModal').classList.remove('open');
 }
@@ -413,7 +593,9 @@ document.addEventListener('DOMContentLoaded', () => {
 
   loadInitialData();
 });
-
+window.openDeliveryModal = openDeliveryModal;
+window.closeDeliveryModal = closeDeliveryModal;
+window.saveDelivery = saveDelivery;
 window.goBack = goBack;
 window.applyFilters = applyFilters;
 window.showDetails = showDetails;
