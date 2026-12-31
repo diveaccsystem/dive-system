@@ -108,31 +108,37 @@
 
   <!-- Modal تسليم جديد -->
 <div id="deliveryModal" class="modal">
-  <div class="modal-box" style="max-width:480px">
+  <div class="modal-box" style="max-width:420px; overflow-x:hidden;">
     <div class="modal-title">
       <span id="deliveryTitle">➕ تسليم جديد</span>
       <button class="btn-close" onclick="closeDeliveryModal()">✖ إغلاق</button>
     </div>
-    <div style="display:grid;grid-template-columns:repeat(2,1fr);gap:10px;margin-bottom:12px">
-      <div class="filter-group"><label>📅 التاريخ</label><input type="date" id="delDate" class="filter-input"></div>
-      <div class="filter-group"><label>👤 السيلز</label><input type="text" id="delSalesName" class="filter-input" readonly></div>
+
+    <div style="display:grid;grid-template-columns:repeat(2,1fr);gap:8px;margin-bottom:10px">
+      <div class="filter-group" style="min-width:0">
+        <label>📅 التاريخ</label>
+        <input type="date" id="delDate" class="filter-input" style="padding:6px 8px;font-size:12px;width:100%;">
+      </div>
+      <div class="filter-group" style="min-width:0">
+        <label>👤 السيلز</label>
+        <input type="text" id="delSalesName" class="filter-input" readonly style="padding:6px 8px;font-size:12px;width:100%;">
+      </div>
       <input type="hidden" id="delSalesId">
     </div>
 
-    <div style="display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin-bottom:10px">
-      <div class="filter-group"><label>نقدي $</label><input type="number" step="0.01" id="delCashUSD" class="filter-input" style="padding:6px 8px;font-size:12px;"></div>
-      <div class="filter-group"><label>نقدي €</label><input type="number" step="0.01" id="delCashEUR" class="filter-input" style="padding:6px 8px;font-size:12px;"></div>
-      <div class="filter-group"><label>نقدي £</label><input type="number" step="0.01" id="delCashGBP" class="filter-input" style="padding:6px 8px;font-size:12px;"></div>
-      <div class="filter-group"><label>نقدي LE</label><input type="number" step="0.01" id="delCashLE" class="filter-input" style="padding:6px 8px;font-size:12px;"></div>
+    <div style="display:grid;grid-template-columns:repeat(4,1fr);gap:6px;margin-bottom:10px">
+      <div class="filter-group" style="min-width:0"><label style="font-size:11px">نقدي $</label><input type="number" step="0.01" id="delCashUSD" class="filter-input" style="padding:5px 6px;font-size:11px;width:100%;box-sizing:border-box;min-width:0;"></div>
+      <div class="filter-group" style="min-width:0"><label style="font-size:11px">نقدي €</label><input type="number" step="0.01" id="delCashEUR" class="filter-input" style="padding:5px 6px;font-size:11px;width:100%;box-sizing:border-box;min-width:0;"></div>
+      <div class="filter-group" style="min-width:0"><label style="font-size:11px">نقدي £</label><input type="number" step="0.01" id="delCashGBP" class="filter-input" style="padding:5px 6px;font-size:11px;width:100%;box-sizing:border-box;min-width:0;"></div>
+      <div class="filter-group" style="min-width:0"><label style="font-size:11px">نقدي LE</label><input type="number" step="0.01" id="delCashLE" class="filter-input" style="padding:5px 6px;font-size:11px;width:100%;box-sizing:border-box;min-width:0;"></div>
     </div>
 
-    <!-- حقول الفيزا مخفية لأنها تصل لحساب الشركة مباشرة -->
     <input type="hidden" id="delVisaUSD">
     <input type="hidden" id="delVisaEUR">
     <input type="hidden" id="delVisaGBP">
     <input type="hidden" id="delVisaLE">
 
-    <div class="filter-group" style="margin-bottom:10px"><label>ملاحظات</label><input type="text" id="delNotes" class="filter-input"></div>
+    <div class="filter-group" style="margin-bottom:10px;min-width:0"><label style="font-size:11px">ملاحظات</label><input type="text" id="delNotes" class="filter-input" style="padding:6px 8px;font-size:12px;width:100%;"></div>
     <button class="btn-view" onclick="saveDelivery()">💾 حفظ التسليم</button>
   </div>
 </div>
@@ -219,6 +225,7 @@ function fmt(val) {
 async function loadInitialData() {
   document.getElementById('mainContent').innerHTML = '<div class="loader"><div class="spinner"></div>جاري تحميل البيانات...</div>';
   try {
+    await jsonp('autoPostVisaDeliveries', { centerName: currentUser?.centerName || '' });
     // جلب الفواتير والتسليمات معاً (بالتوازي)
     const [invRes, delRes] = await Promise.all([
       jsonp('getSalesCollectionsRawData', { centerName: currentUser?.centerName || '' }),
@@ -293,7 +300,7 @@ function applyFilters() {
     return true;
   });
 
-  // 2) فلترة التسليمات (من الذاكرة)
+  // 2) فلترة التسليمات
   const filteredDeliveries = (allDeliveriesData || []).filter(d => {
     const ts = d.ts || new Date(d.date).getTime();
     if (ts < fromTs || ts > toTs) return false;
@@ -301,7 +308,7 @@ function applyFilters() {
     return true;
   });
 
-  // 3) تجميع المحصّل
+  // 3) تجميع المحصّل من الفواتير
   const map = {};
   filtered.forEach(inv => {
     if (!map[inv.salesId]) {
@@ -309,62 +316,98 @@ function applyFilters() {
         salesId: inv.salesId,
         salesName: inv.salesName,
         invoicesCount: 0,
-        cash: { USD:0, EUR:0, GBP:0, LE:0 },
-        visa: { USD:0, EUR:0, GBP:0, LE:0 },
+        cash:    { USD:0, EUR:0, GBP:0, LE:0 },
+        visa:    { USD:0, EUR:0, GBP:0, LE:0 },
         collectedLE: 0,
+        deliveredCash: { USD:0, EUR:0, GBP:0, LE:0 },
+        deliveredVisa: { USD:0, EUR:0, GBP:0, LE:0 },
         deliveredLE: 0,
         restSum: 0
       };
     }
     const s = map[inv.salesId];
     s.invoicesCount++;
-    s.cash.USD += inv.cash.USD; s.cash.EUR += inv.cash.EUR;
-    s.cash.GBP += inv.cash.GBP; s.cash.LE += inv.cash.LE;
-    s.visa.USD += inv.visa.USD; s.visa.EUR += inv.visa.EUR;
-    s.visa.GBP += inv.visa.GBP; s.visa.LE += inv.visa.LE;
-    s.collectedLE += inv.paidLE;
-    s.restSum += inv.rest;
+    s.cash.USD += inv.cash.USD || 0; s.cash.EUR += inv.cash.EUR || 0;
+    s.cash.GBP += inv.cash.GBP || 0; s.cash.LE  += inv.cash.LE  || 0;
+    s.visa.USD += inv.visa.USD || 0; s.visa.EUR += inv.visa.EUR || 0;
+    s.visa.GBP += inv.visa.GBP || 0; s.visa.LE  += inv.visa.LE  || 0;
+    s.collectedLE += inv.paidLE || 0;
+    s.restSum += inv.rest || 0;
   });
 
-  // 4) إضافة التسليمات
+  // 4) تجميع التسليمات (نقد + فيزا)
   filteredDeliveries.forEach(del => {
     if (!map[del.salesId]) {
       map[del.salesId] = {
         salesId: del.salesId,
         salesName: del.salesName,
         invoicesCount: 0,
-        cash: { USD:0, EUR:0, GBP:0, LE:0 },
-        visa: { USD:0, EUR:0, GBP:0, LE:0 },
+        cash:    { USD:0, EUR:0, GBP:0, LE:0 },
+        visa:    { USD:0, EUR:0, GBP:0, LE:0 },
         collectedLE: 0,
+        deliveredCash: { USD:0, EUR:0, GBP:0, LE:0 },
+        deliveredVisa: { USD:0, EUR:0, GBP:0, LE:0 },
         deliveredLE: 0,
         restSum: 0
       };
     }
-    map[del.salesId].deliveredLE += del.totalLE;
+    const s = map[del.salesId];
+    const dc = del.cash || {};
+    const dv = del.visa || {};
+    s.deliveredCash.USD += dc.USD || 0; s.deliveredCash.EUR += dc.EUR || 0;
+    s.deliveredCash.GBP += dc.GBP || 0; s.deliveredCash.LE  += dc.LE  || 0;
+    s.deliveredVisa.USD += dv.USD || 0; s.deliveredVisa.EUR += dv.EUR || 0;
+    s.deliveredVisa.GBP += dv.GBP || 0; s.deliveredVisa.LE  += dv.LE  || 0;
+    s.deliveredLE += del.totalLE || 0;
   });
 
-  // 5) حساب بذمة السيلز = المحصّل − المسلّم
+  // 5) حساب بذمة السيلز لكل عملة (نقدي فقط)
+  const r2 = n => Math.round((Number(n) || 0) * 100) / 100;
   const sales = Object.values(map).map(s => {
-    const pendingLE = Math.round((s.collectedLE - s.deliveredLE) * 100) / 100;
-    return {
-      ...s,
-      cash: { USD: Math.round(s.cash.USD*100)/100, EUR: Math.round(s.cash.EUR*100)/100, GBP: Math.round(s.cash.GBP*100)/100, LE: Math.round(s.cash.LE*100)/100 },
-      visa: { USD: Math.round(s.visa.USD*100)/100, EUR: Math.round(s.visa.EUR*100)/100, GBP: Math.round(s.visa.GBP*100)/100, LE: Math.round(s.visa.LE*100)/100 },
-      collectedLE: Math.round(s.collectedLE*100)/100,
-      deliveredLE: Math.round(s.deliveredLE*100)/100,
-      pendingLE: pendingLE,
-      isDebtor: pendingLE < 0,
-      restSum: Math.round(s.restSum*100)/100
+    // بذمة السيلز لكل عملة (نقدي فقط = المحصّل − المسلّم)
+    const pendingByCur = {
+      USD: r2(s.cash.USD - s.deliveredCash.USD),
+      EUR: r2(s.cash.EUR - s.deliveredCash.EUR),
+      GBP: r2(s.cash.GBP - s.deliveredCash.GBP),
+      LE:  r2(s.cash.LE  - s.deliveredCash.LE)
     };
-  }).sort((a,b) => b.collectedLE - a.collectedLE);
+    // إجمالي بذمة (بالجنيه تقريباً — للعرض فقط)
+    const pendingLE = r2(s.collectedLE - s.deliveredLE);
+    // هل يوجد أي مبلغ سالب في أي عملة؟
+    const isDebtor = (pendingByCur.USD < -0.01 || pendingByCur.EUR < -0.01 ||
+                      pendingByCur.GBP < -0.01 || pendingByCur.LE  < -0.01);
 
+    return {
+      salesId: s.salesId,
+      salesName: s.salesName,
+      invoicesCount: s.invoicesCount,
+      cash:    { USD: r2(s.cash.USD),    EUR: r2(s.cash.EUR),    GBP: r2(s.cash.GBP),    LE: r2(s.cash.LE) },
+      visa:    { USD: r2(s.visa.USD),    EUR: r2(s.visa.EUR),    GBP: r2(s.visa.GBP),    LE: r2(s.visa.LE) },
+      deliveredCash: { USD: r2(s.deliveredCash.USD), EUR: r2(s.deliveredCash.EUR), GBP: r2(s.deliveredCash.GBP), LE: r2(s.deliveredCash.LE) },
+      deliveredVisa: { USD: r2(s.deliveredVisa.USD), EUR: r2(s.deliveredVisa.EUR), GBP: r2(s.deliveredVisa.GBP), LE: r2(s.deliveredVisa.LE) },
+      collectedLE: r2(s.collectedLE),
+      deliveredLE: r2(s.deliveredLE),
+      pendingByCur: pendingByCur,
+      pendingLE: pendingLE,
+      isDebtor: isDebtor,
+      restSum: r2(s.restSum)
+    };
+  }).sort((a, b) => b.collectedLE - a.collectedLE);
+
+  // 6) الإجماليات العامة
   const summary = {
     totalSales: sales.length,
-    totalInvoices: sales.reduce((a,s)=>a+s.invoicesCount,0),
-    totalCollectedLE: Math.round(sales.reduce((a,s)=>a+s.collectedLE,0)*100)/100,
-    totalDeliveredLE: Math.round(sales.reduce((a,s)=>a+s.deliveredLE,0)*100)/100,
-    totalPendingLE: Math.round(sales.reduce((a,s)=>a+s.pendingLE,0)*100)/100,
-    totalRest: Math.round(sales.reduce((a,s)=>a+s.restSum,0)*100)/100
+    totalInvoices: sales.reduce((a, s) => a + s.invoicesCount, 0),
+    totalCollectedLE: r2(sales.reduce((a, s) => a + s.collectedLE, 0)),
+    totalDeliveredLE: r2(sales.reduce((a, s) => a + s.deliveredLE, 0)),
+    totalPendingLE:   r2(sales.reduce((a, s) => a + s.pendingLE, 0)),
+    totalRest:        r2(sales.reduce((a, s) => a + s.restSum, 0)),
+    totalPendingByCur: {
+      USD: r2(sales.reduce((a, s) => a + s.pendingByCur.USD, 0)),
+      EUR: r2(sales.reduce((a, s) => a + s.pendingByCur.EUR, 0)),
+      GBP: r2(sales.reduce((a, s) => a + s.pendingByCur.GBP, 0)),
+      LE:  r2(sales.reduce((a, s) => a + s.pendingByCur.LE, 0))
+    }
   };
 
   renderReportV2(sales, summary, filteredDeliveries);
