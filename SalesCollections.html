@@ -139,7 +139,7 @@ function jsonp(action, params = {}) {
     const script = document.createElement('script');
     let done = false;
     const cleanup = () => { clearTimeout(timer); delete window[callbackName]; script.remove(); };
-    const timer = setTimeout(() => { if (done) return; done = true; cleanup(); reject(new Error('انتهت المهلة')); }, 60000);
+    const timer = setTimeout(() => { if (done) return; done = true; cleanup(); reject(new Error('انتهت المهلة')); }, 120000);
     window[callbackName] = (data) => {
       if (done) return; done = true; cleanup();
       if (data && data.success === false && data.reason === 'missing_credentials') {
@@ -181,47 +181,64 @@ function goBack() {
 // 📊 تحميل التقرير
 // ============================================================
 async function loadReport() {
-  const fromDate = document.getElementById('fromDate')?.value || '';
-  const toDate = document.getElementById('toDate')?.value || '';
-  const salesId = document.getElementById('salesIdFilter')?.value || '';
+  // ✅ حفظ قيم الفلاتر الحالية (قبل إعادة الرسم)
+  const todayISO = new Date().toISOString().slice(0, 10);
+  let _from = document.getElementById('fromDate')?.value || '';
+  let _to = document.getElementById('toDate')?.value || '';
+  const _sid = document.getElementById('salesIdFilter')?.value || '';
+
+  // ✅ إذا كانت الحقول فارغة (أول تحميل)، نضع تاريخ اليوم
+  if (!_from) _from = todayISO;
+  if (!_to) _to = todayISO;
 
   document.getElementById('mainContent').innerHTML = '<div class="loader"><div class="spinner"></div>جاري تحميل التقرير...</div>';
 
   try {
     const res = await jsonp('getSalesCollectionsReport', {
       centerName: currentUser?.centerName || '',
-      fromDate, toDate, salesId
+      fromDate: _from,
+      toDate: _to,
+      salesId: _sid
     });
 
     if (!res || res.success === false) {
       document.getElementById('mainContent').innerHTML = `<div class="no-data">⚠️ ${safeEscape(res?.message || 'خطأ في التحميل')}</div>`;
       return;
     }
+
+    // ✅ تمرير القيم المحفوظة لـ renderPage لضمان عدم مسحها
+    res._filters = { fromDate: _from, toDate: _to, salesId: _sid };
     renderPage(res);
   } catch(e) {
     document.getElementById('mainContent').innerHTML = `<div class="no-data">⚠️ ${safeEscape(e.message)}</div>`;
   }
 }
-
 function renderPage(res) {
   const sum = res.summary || {};
   const sales = res.sales || [];
   const cc = res.cashCount;
+  const todayISO = new Date().toISOString().slice(0, 10);
+  const fFrom = res._filters?.fromDate || todayISO;
+  const fTo   = res._filters?.toDate || todayISO;
+  const fSid  = res._filters?.salesId || '';
 
-  // بطاقات الملخص
+  // دالة تقريب لعرض منزلتين عشريتين
+  const fmt = n => (Math.round((Number(n) || 0) * 100) / 100).toFixed(2);
+
+  // 1) بطاقات الملخص
   let summaryHtml = `
     <div class="summary">
-      <div class="box gold"><div class="label">إجمالي المحصّل (LE)</div><div class="val">${(sum.totalLE||0).toFixed(2)}</div></div>
-      <div class="box"><div class="label">عدد السيلز</div><div class="val">${sum.totalSales||0}</div></div>
-      <div class="box"><div class="label">عدد الفواتير</div><div class="val">${sum.totalInvoices||0}</div></div>
-      <div class="box red"><div class="label">المتبقي على الزبائن</div><div class="val">${(sum.totalRest||0).toFixed(2)}</div></div>
+      <div class="box gold"><div class="label">إجمالي المحصّل (LE)</div><div class="val">${fmt(sum.totalLE)}</div></div>
+      <div class="box"><div class="label">عدد السيلز</div><div class="val">${sum.totalSales || 0}</div></div>
+      <div class="box"><div class="label">عدد الفواتير</div><div class="val">${sum.totalInvoices || 0}</div></div>
+      <div class="box red"><div class="label">المتبقي على الزبائن</div><div class="val">${fmt(sum.totalRest)}</div></div>
   `;
   if (cc) {
-    summaryHtml += `<div class="box green"><div class="label">رصيد الخزينة (LE) - ${safeEscape(cc.date)}</div><div class="val">${(cc.totals?.LE||0).toFixed(2)}</div></div>`;
+    summaryHtml += `<div class="box green"><div class="label">رصيد الخزينة (LE) - ${safeEscape(cc.date)}</div><div class="val">${fmt(cc.totals?.LE)}</div></div>`;
   }
   summaryHtml += `</div>`;
 
-  // جدول السيلز
+  // 2) جدول السيلز
   let tableHtml = '';
   if (!sales.length) {
     tableHtml = '<div class="no-data">📭 لا توجد بيانات في الفترة المحددة</div>';
@@ -240,10 +257,10 @@ function renderPage(res) {
               <tr onclick="showDetails('${safeEscape(s.salesId)}','${safeEscape(s.salesName)}')">
                 <td><span class="badge">${safeEscape(s.salesName || s.salesId)}</span></td>
                 <td>${s.invoicesCount}</td>
-                <td>${s.cash.USD}</td><td>${s.cash.EUR}</td><td>${s.cash.GBP}</td><td>${s.cash.LE}</td>
-                <td>${s.visa.USD}</td><td>${s.visa.EUR}</td><td>${s.visa.GBP}</td><td>${s.visa.LE}</td>
-                <td><b>${s.totalLE.toFixed(2)}</b></td>
-                <td>${s.restSum.toFixed(2)}</td>
+                <td>${fmt(s.cash.USD)}</td><td>${fmt(s.cash.EUR)}</td><td>${fmt(s.cash.GBP)}</td><td>${fmt(s.cash.LE)}</td>
+                <td>${fmt(s.visa.USD)}</td><td>${fmt(s.visa.EUR)}</td><td>${fmt(s.visa.GBP)}</td><td>${fmt(s.visa.LE)}</td>
+                <td><b>${fmt(s.totalLE)}</b></td>
+                <td>${fmt(s.restSum)}</td>
               </tr>
             `).join('')}
           </tbody>
@@ -252,16 +269,16 @@ function renderPage(res) {
     `;
   }
 
-  // فلاتر + المحتوى
+  // 3) بناء الفلاتر + المحتوى (بدون الرسالة السفلية)
   document.getElementById('mainContent').innerHTML = `
     <div class="filter-panel">
       <div class="filter-row">
-        <div class="filter-group"><label>📅 من تاريخ</label><input type="date" id="fromDate" class="filter-input"></div>
-        <div class="filter-group"><label>📅 إلى تاريخ</label><input type="date" id="toDate" class="filter-input"></div>
+        <div class="filter-group"><label>📅 من تاريخ</label><input type="date" id="fromDate" class="filter-input" value="${safeEscape(fFrom)}"></div>
+        <div class="filter-group"><label>📅 إلى تاريخ</label><input type="date" id="toDate" class="filter-input" value="${safeEscape(fTo)}"></div>
         <div class="filter-group"><label>👤 السيلز</label>
           <select id="salesIdFilter" class="filter-select">
             <option value="">كل السيلز</option>
-            ${sales.map(s => `<option value="${safeEscape(s.salesId)}">${safeEscape(s.salesName || s.salesId)}</option>`).join('')}
+            ${sales.map(s => `<option value="${safeEscape(s.salesId)}" ${s.salesId === fSid ? 'selected' : ''}>${safeEscape(s.salesName || s.salesId)}</option>`).join('')}
           </select>
         </div>
       </div>
@@ -269,16 +286,9 @@ function renderPage(res) {
     </div>
     ${summaryHtml}
     ${tableHtml}
-    <div class="footer-note">📊 التقرير يعتمد على أعمدة المحصّل (R:Y) في الفواتير — التحويل للـ LE بسعر الصرف بتاريخ التنفيذ.</div>
   `;
-
-  // استعادة قيم الفلاتر
-  if (res._filters) {
-    document.getElementById('fromDate').value = res._filters.fromDate || '';
-    document.getElementById('toDate').value = res._filters.toDate || '';
-    document.getElementById('salesIdFilter').value = res._filters.salesId || '';
-  }
 }
+
 
 // ============================================================
 // 📄 تفاصيل الفواتير
