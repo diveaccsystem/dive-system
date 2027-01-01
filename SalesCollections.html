@@ -76,7 +76,7 @@
     <div class="header-center" id="headerInfo"></div>
     <div class="header-right">
       <button class="back-btn" onclick="goBack()">↩️ رجوع</button>
-      <button class="back-btn" onclick="if(typeof go==='function') go('CustodyManagement.html'); else location.href='CustodyManagement.html';">🧾 إدارة العهد</button>
+     <button class="back-btn" onclick="goToCustody()">🧾 إدارة العهد</button>
       <span class="user-chip" id="userNameDisplay"></span>
       <button class="logout-btn" onclick="logout()">🚪 خروج</button>
     </div>
@@ -732,6 +732,11 @@ function saveDelivery() {
       showAlert('خطأ: ' + e.message);
     })
     .finally(resetBtn);
+}
+  function goToCustody() {
+  sessionStorage.setItem('custodyPrevPage', window.location.href);
+  if (typeof go === 'function') go('CustodyManagement.html');
+  else location.href = 'CustodyManagement.html';
 }
 function renderDeliveriesTable(deliveries) {
   const validDeliveries = (deliveries || []).filter(d => {
