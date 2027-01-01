@@ -199,7 +199,13 @@ function safeEscape(str) {
     return m;
   });
 }
-
+function getTodayISO() {
+  const d = new Date();
+  const y = d.getFullYear();
+  const m = String(d.getMonth() + 1).padStart(2, '0');
+  const day = String(d.getDate()).padStart(2, '0');
+  return `${y}-${m}-${day}`;
+}
 function showAlert(m) { alert(m); }
 
 function logout() {
@@ -254,12 +260,16 @@ async function loadInitialData() {
 // 🎨 واجهة الفلاتر + الجدول
 // ============================================================
 function renderFilterUI() {
-  const todayISO = new Date().toISOString().slice(0, 10);
-  // قائمة السيلز الفريدة (من كل البيانات)
+  // قائمة السيلز الفريدة من كل البيانات
   const salesMap = {};
-  allInvoicesData.forEach(inv => {
+  (allInvoicesData || []).forEach(inv => {
     if (!salesMap[inv.salesId]) salesMap[inv.salesId] = inv.salesName || inv.salesId;
   });
+  // دمج السيلز الذين لديهم تسليمات فقط (في حال لم تكن لهم فواتير)
+  (allDeliveriesData || []).forEach(d => {
+    if (!salesMap[d.salesId]) salesMap[d.salesId] = d.salesName || d.salesId;
+  });
+
   const salesOptions = Object.entries(salesMap)
     .map(([id, name]) => `<option value="${safeEscape(id)}">${safeEscape(name)}</option>`)
     .join('');
@@ -267,8 +277,8 @@ function renderFilterUI() {
   document.getElementById('mainContent').innerHTML = `
     <div class="filter-panel">
       <div class="filter-row">
-        <div class="filter-group"><label>📅 من تاريخ</label><input type="date" id="fromDate" class="filter-input"></div>
-        <div class="filter-group"><label>📅 إلى تاريخ</label><input type="date" id="toDate" class="filter-input"></div>
+        <div class="filter-group"><label>📅 من تاريخ</label><input type="date" id="fromDate" class="filter-input" value="${safeEscape(getTodayISO())}"></div>
+        <div class="filter-group"><label>📅 إلى تاريخ</label><input type="date" id="toDate" class="filter-input" value="${safeEscape(getTodayISO())}"></div>
         <div class="filter-group"><label>👤 السيلز</label>
           <select id="salesIdFilter" class="filter-select">
             <option value="">كل السيلز</option>
@@ -276,143 +286,154 @@ function renderFilterUI() {
           </select>
         </div>
       </div>
-      <button class="btn-view" onclick="applyFilters()">🔄 عرض التقرير (فلترة فورية)</button>
+      <button class="btn-view" id="viewReportBtn" onclick="applyFilters()">🔄 عرض التقرير (فلترة فورية)</button>
     </div>
     <div id="reportArea"></div>
   `;
-
-  // وضع تاريخ اليوم افتراضياً
-  document.getElementById('fromDate').value = todayISO;
-  document.getElementById('toDate').value = todayISO;
 }
+
+
 
 // ✅ فلترة فورية من الذاكرة (بدون سيرفر)
 function applyFilters() {
-  const fromDate = document.getElementById('fromDate')?.value || '';
-  const toDate = document.getElementById('toDate')?.value || '';
-  const salesId = document.getElementById('salesIdFilter')?.value || '';
+  const btn = document.getElementById('viewReportBtn');
+  if (btn) {
+    if (btn.disabled) return;   // منع الضغط المتكرر
+    btn.disabled = true;
+    btn.style.opacity = '.6';
+    btn.textContent = '⏳ جاري العرض...';
+  }
 
-  const fromTs = fromDate ? new Date(fromDate).getTime() : 0;
-  const toTs = toDate ? new Date(toDate).getTime() + 86400000 : Infinity;
+  try {
+    const fromDate = document.getElementById('fromDate')?.value || '';
+    const toDate = document.getElementById('toDate')?.value || '';
+    const salesId = document.getElementById('salesIdFilter')?.value || '';
 
-  // 1) فلترة الفواتير
-  const filtered = allInvoicesData.filter(inv => {
-    if (inv.ts < fromTs || inv.ts > toTs) return false;
-    if (salesId && inv.salesId !== salesId) return false;
-    return true;
-  });
+    const fromTs = fromDate ? new Date(fromDate).getTime() : 0;
+    const toTs = toDate ? new Date(toDate).getTime() + 86400000 : Infinity;
 
-  // 2) فلترة التسليمات
-  const filteredDeliveries = (allDeliveriesData || []).filter(d => {
-    const ts = d.ts || new Date(d.date).getTime();
-    if (ts < fromTs || ts > toTs) return false;
-    if (salesId && d.salesId !== salesId) return false;
-    return true;
-  });
+    // 1) فلترة الفواتير
+    const filtered = allInvoicesData.filter(inv => {
+      if (inv.ts < fromTs || inv.ts > toTs) return false;
+      if (salesId && inv.salesId !== salesId) return false;
+      return true;
+    });
 
-  // 3) تجميع المحصّل من الفواتير
-  const map = {};
-  filtered.forEach(inv => {
-    if (!map[inv.salesId]) {
-      map[inv.salesId] = {
-        salesId: inv.salesId,
-        salesName: inv.salesName,
-        invoicesCount: 0,
-        cash:    { USD:0, EUR:0, GBP:0, LE:0 },
-        visa:    { USD:0, EUR:0, GBP:0, LE:0 },
-        collectedLE: 0,
-        deliveredCash: { USD:0, EUR:0, GBP:0, LE:0 },
-        deliveredVisa: { USD:0, EUR:0, GBP:0, LE:0 },
-        deliveredLE: 0,
-        restSum: 0
+    // 2) فلترة التسليمات
+    const filteredDeliveries = (allDeliveriesData || []).filter(d => {
+      const ts = d.ts || new Date(d.date).getTime();
+      if (ts < fromTs || ts > toTs) return false;
+      if (salesId && d.salesId !== salesId) return false;
+      return true;
+    });
+
+    // 3) تجميع المحصّل من الفواتير
+    const map = {};
+    filtered.forEach(inv => {
+      if (!map[inv.salesId]) {
+        map[inv.salesId] = {
+          salesId: inv.salesId,
+          salesName: inv.salesName,
+          invoicesCount: 0,
+          cash:    { USD:0, EUR:0, GBP:0, LE:0 },
+          visa:    { USD:0, EUR:0, GBP:0, LE:0 },
+          collectedLE: 0,
+          deliveredCash: { USD:0, EUR:0, GBP:0, LE:0 },
+          deliveredVisa: { USD:0, EUR:0, GBP:0, LE:0 },
+          deliveredLE: 0,
+          restSum: 0
+        };
+      }
+      const s = map[inv.salesId];
+      s.invoicesCount++;
+      s.cash.USD += inv.cash.USD || 0; s.cash.EUR += inv.cash.EUR || 0;
+      s.cash.GBP += inv.cash.GBP || 0; s.cash.LE  += inv.cash.LE  || 0;
+      s.visa.USD += inv.visa.USD || 0; s.visa.EUR += inv.visa.EUR || 0;
+      s.visa.GBP += inv.visa.GBP || 0; s.visa.LE  += inv.visa.LE  || 0;
+      s.collectedLE += inv.paidLE || 0;
+      s.restSum += inv.rest || 0;
+    });
+
+    // 4) تجميع التسليمات (نقد + فيزا)
+    filteredDeliveries.forEach(del => {
+      if (!map[del.salesId]) {
+        map[del.salesId] = {
+          salesId: del.salesId,
+          salesName: del.salesName,
+          invoicesCount: 0,
+          cash:    { USD:0, EUR:0, GBP:0, LE:0 },
+          visa:    { USD:0, EUR:0, GBP:0, LE:0 },
+          collectedLE: 0,
+          deliveredCash: { USD:0, EUR:0, GBP:0, LE:0 },
+          deliveredVisa: { USD:0, EUR:0, GBP:0, LE:0 },
+          deliveredLE: 0,
+          restSum: 0
+        };
+      }
+      const s = map[del.salesId];
+      const dc = del.cash || {};
+      const dv = del.visa || {};
+      s.deliveredCash.USD += dc.USD || 0; s.deliveredCash.EUR += dc.EUR || 0;
+      s.deliveredCash.GBP += dc.GBP || 0; s.deliveredCash.LE  += dc.LE  || 0;
+      s.deliveredVisa.USD += dv.USD || 0; s.deliveredVisa.EUR += dv.EUR || 0;
+      s.deliveredVisa.GBP += dv.GBP || 0; s.deliveredVisa.LE  += dv.LE  || 0;
+      s.deliveredLE += del.totalLE || 0;
+    });
+
+    // 5) حساب بذمة السيلز لكل عملة (نقدي فقط)
+    const r2 = n => Math.round((Number(n) || 0) * 100) / 100;
+    const sales = Object.values(map).map(s => {
+      const pendingByCur = {
+        USD: r2(s.cash.USD - s.deliveredCash.USD),
+        EUR: r2(s.cash.EUR - s.deliveredCash.EUR),
+        GBP: r2(s.cash.GBP - s.deliveredCash.GBP),
+        LE:  r2(s.cash.LE  - s.deliveredCash.LE)
       };
-    }
-    const s = map[inv.salesId];
-    s.invoicesCount++;
-    s.cash.USD += inv.cash.USD || 0; s.cash.EUR += inv.cash.EUR || 0;
-    s.cash.GBP += inv.cash.GBP || 0; s.cash.LE  += inv.cash.LE  || 0;
-    s.visa.USD += inv.visa.USD || 0; s.visa.EUR += inv.visa.EUR || 0;
-    s.visa.GBP += inv.visa.GBP || 0; s.visa.LE  += inv.visa.LE  || 0;
-    s.collectedLE += inv.paidLE || 0;
-    s.restSum += inv.rest || 0;
-  });
+      const pendingLE = r2(s.collectedLE - s.deliveredLE);
+      const isDebtor = (pendingByCur.USD < -0.01 || pendingByCur.EUR < -0.01 ||
+                        pendingByCur.GBP < -0.01 || pendingByCur.LE  < -0.01);
 
-  // 4) تجميع التسليمات (نقد + فيزا)
-  filteredDeliveries.forEach(del => {
-    if (!map[del.salesId]) {
-      map[del.salesId] = {
-        salesId: del.salesId,
-        salesName: del.salesName,
-        invoicesCount: 0,
-        cash:    { USD:0, EUR:0, GBP:0, LE:0 },
-        visa:    { USD:0, EUR:0, GBP:0, LE:0 },
-        collectedLE: 0,
-        deliveredCash: { USD:0, EUR:0, GBP:0, LE:0 },
-        deliveredVisa: { USD:0, EUR:0, GBP:0, LE:0 },
-        deliveredLE: 0,
-        restSum: 0
+      return {
+        salesId: s.salesId,
+        salesName: s.salesName,
+        invoicesCount: s.invoicesCount,
+        cash:    { USD: r2(s.cash.USD),    EUR: r2(s.cash.EUR),    GBP: r2(s.cash.GBP),    LE: r2(s.cash.LE) },
+        visa:    { USD: r2(s.visa.USD),    EUR: r2(s.visa.EUR),    GBP: r2(s.visa.GBP),    LE: r2(s.visa.LE) },
+        deliveredCash: { USD: r2(s.deliveredCash.USD), EUR: r2(s.deliveredCash.EUR), GBP: r2(s.deliveredCash.GBP), LE: r2(s.deliveredCash.LE) },
+        deliveredVisa: { USD: r2(s.deliveredVisa.USD), EUR: r2(s.deliveredVisa.EUR), GBP: r2(s.deliveredVisa.GBP), LE: r2(s.deliveredVisa.LE) },
+        collectedLE: r2(s.collectedLE),
+        deliveredLE: r2(s.deliveredLE),
+        pendingByCur: pendingByCur,
+        pendingLE: pendingLE,
+        isDebtor: isDebtor,
+        restSum: r2(s.restSum)
       };
-    }
-    const s = map[del.salesId];
-    const dc = del.cash || {};
-    const dv = del.visa || {};
-    s.deliveredCash.USD += dc.USD || 0; s.deliveredCash.EUR += dc.EUR || 0;
-    s.deliveredCash.GBP += dc.GBP || 0; s.deliveredCash.LE  += dc.LE  || 0;
-    s.deliveredVisa.USD += dv.USD || 0; s.deliveredVisa.EUR += dv.EUR || 0;
-    s.deliveredVisa.GBP += dv.GBP || 0; s.deliveredVisa.LE  += dv.LE  || 0;
-    s.deliveredLE += del.totalLE || 0;
-  });
+    }).sort((a, b) => b.collectedLE - a.collectedLE);
 
-  // 5) حساب بذمة السيلز لكل عملة (نقدي فقط)
-  const r2 = n => Math.round((Number(n) || 0) * 100) / 100;
-  const sales = Object.values(map).map(s => {
-    // بذمة السيلز لكل عملة (نقدي فقط = المحصّل − المسلّم)
-    const pendingByCur = {
-      USD: r2(s.cash.USD - s.deliveredCash.USD),
-      EUR: r2(s.cash.EUR - s.deliveredCash.EUR),
-      GBP: r2(s.cash.GBP - s.deliveredCash.GBP),
-      LE:  r2(s.cash.LE  - s.deliveredCash.LE)
+    // 6) الإجماليات العامة
+    const summary = {
+      totalSales: sales.length,
+      totalInvoices: sales.reduce((a, s) => a + s.invoicesCount, 0),
+      totalCollectedLE: r2(sales.reduce((a, s) => a + s.collectedLE, 0)),
+      totalDeliveredLE: r2(sales.reduce((a, s) => a + s.deliveredLE, 0)),
+      totalPendingLE:   r2(sales.reduce((a, s) => a + s.pendingLE, 0)),
+      totalRest:        r2(sales.reduce((a, s) => a + s.restSum, 0)),
+      totalPendingByCur: {
+        USD: r2(sales.reduce((a, s) => a + s.pendingByCur.USD, 0)),
+        EUR: r2(sales.reduce((a, s) => a + s.pendingByCur.EUR, 0)),
+        GBP: r2(sales.reduce((a, s) => a + s.pendingByCur.GBP, 0)),
+        LE:  r2(sales.reduce((a, s) => a + s.pendingByCur.LE, 0))
+      }
     };
-    // إجمالي بذمة (بالجنيه تقريباً — للعرض فقط)
-    const pendingLE = r2(s.collectedLE - s.deliveredLE);
-    // هل يوجد أي مبلغ سالب في أي عملة؟
-    const isDebtor = (pendingByCur.USD < -0.01 || pendingByCur.EUR < -0.01 ||
-                      pendingByCur.GBP < -0.01 || pendingByCur.LE  < -0.01);
 
-    return {
-      salesId: s.salesId,
-      salesName: s.salesName,
-      invoicesCount: s.invoicesCount,
-      cash:    { USD: r2(s.cash.USD),    EUR: r2(s.cash.EUR),    GBP: r2(s.cash.GBP),    LE: r2(s.cash.LE) },
-      visa:    { USD: r2(s.visa.USD),    EUR: r2(s.visa.EUR),    GBP: r2(s.visa.GBP),    LE: r2(s.visa.LE) },
-      deliveredCash: { USD: r2(s.deliveredCash.USD), EUR: r2(s.deliveredCash.EUR), GBP: r2(s.deliveredCash.GBP), LE: r2(s.deliveredCash.LE) },
-      deliveredVisa: { USD: r2(s.deliveredVisa.USD), EUR: r2(s.deliveredVisa.EUR), GBP: r2(s.deliveredVisa.GBP), LE: r2(s.deliveredVisa.LE) },
-      collectedLE: r2(s.collectedLE),
-      deliveredLE: r2(s.deliveredLE),
-      pendingByCur: pendingByCur,
-      pendingLE: pendingLE,
-      isDebtor: isDebtor,
-      restSum: r2(s.restSum)
-    };
-  }).sort((a, b) => b.collectedLE - a.collectedLE);
-
-  // 6) الإجماليات العامة
-  const summary = {
-    totalSales: sales.length,
-    totalInvoices: sales.reduce((a, s) => a + s.invoicesCount, 0),
-    totalCollectedLE: r2(sales.reduce((a, s) => a + s.collectedLE, 0)),
-    totalDeliveredLE: r2(sales.reduce((a, s) => a + s.deliveredLE, 0)),
-    totalPendingLE:   r2(sales.reduce((a, s) => a + s.pendingLE, 0)),
-    totalRest:        r2(sales.reduce((a, s) => a + s.restSum, 0)),
-    totalPendingByCur: {
-      USD: r2(sales.reduce((a, s) => a + s.pendingByCur.USD, 0)),
-      EUR: r2(sales.reduce((a, s) => a + s.pendingByCur.EUR, 0)),
-      GBP: r2(sales.reduce((a, s) => a + s.pendingByCur.GBP, 0)),
-      LE:  r2(sales.reduce((a, s) => a + s.pendingByCur.LE, 0))
+    renderReportV2(sales, summary, filteredDeliveries);
+  } finally {
+    if (btn) {
+      btn.disabled = false;
+      btn.style.opacity = '';
+      btn.textContent = '🔄 عرض التقرير (فلترة فورية)';
     }
-  };
-
-  renderReportV2(sales, summary, filteredDeliveries);
+  }
 }
 function renderReportV2(sales, summary, deliveries) {
   const warnHtml = (window._warnings || []).length
@@ -469,7 +490,8 @@ function renderReportV2(sales, summary, deliveries) {
       </div>
     `;
   }
-  document.getElementById('reportArea').innerHTML = warnHtml + summaryHtml + tableHtml;
+  document.getElementById('reportArea').innerHTML =
+  warnHtml + summaryHtml + tableHtml + renderDeliveriesTable(deliveries);
 }
 function renderReport(sales, summary, filteredInvoices) {
   // 1) تحذيرات أسعار الصرف (إن وُجدت)
@@ -628,6 +650,7 @@ function closeDeliveryModal() {
 }
 
 function saveDelivery() {
+  const btn = document.querySelector('#deliveryModal .btn-view');
   const salesId = document.getElementById('delSalesId').value;
   const salesName = document.getElementById('delSalesName').value;
   const dateISO = document.getElementById('delDate').value;
@@ -662,6 +685,13 @@ function saveDelivery() {
     return;
   }
 
+  if (btn) {
+    if (btn.disabled) return; // منع الضغط المتكرر
+    btn.disabled = true;
+    btn.style.opacity = '.6';
+    btn.textContent = '⏳ جاري الحفظ...';
+  }
+
   jsonp('saveSalesDelivery', params)
     .then(res => {
       if (!res || res.success === false) {
@@ -669,23 +699,82 @@ function saveDelivery() {
         return;
       }
       closeDeliveryModal();
-      // ✅ إضافة التسليم إلى الذاكرة
+      // ✅ إضافة التسليم الجديد إلى الذاكرة المحلية
       allDeliveriesData.push({
         salesId: params.salesId,
         salesName: params.salesName,
         date: dateISO,
         ts: new Date(dateISO).getTime(),
         cash: { USD: params.cashUSD, EUR: params.cashEUR, GBP: params.cashGBP, LE: params.cashLE },
+        visa: { USD: 0, EUR: 0, GBP: 0, LE: 0 },
         totalLE: res.totalLE || 0,
-        status: res.status || params.status
+        status: res.status || params.status,
+        savedBy: params.savedBy,
+        deliveredTo: params.deliveredTo,
+        notes: params.notes
       });
       applyFilters();
     })
-    .catch(e => showAlert('خطأ: ' + e.message));
+    .catch(e => showAlert('خطأ: ' + e.message))
+    .finally(() => {
+      if (btn) {
+        btn.disabled = false;
+        btn.style.opacity = '';
+        btn.textContent = '💾 حفظ التسليم';
+      }
+    });
 }
 
+function renderDeliveriesTable(deliveries) {
+  if (!deliveries || !deliveries.length) {
+    return `<div class="no-data" style="margin-top:24px">📭 لا توجد تسليمات في الفترة المحددة</div>`;
+  }
 
+  const r2 = n => Math.round((Number(n) || 0) * 100) / 100;
+  const fmt2 = n => {
+    const v = r2(n);
+    return v === 0 ? '' : v.toFixed(2);
+  };
 
+  const rows = deliveries.map(d => {
+    const statusText = d.status === 'Confirmed' ? '✅ مؤكد' : '⏳ معلق';
+    const statusColor = d.status === 'Confirmed' ? '#16a34a' : '#ea580c';
+    const isVisa = d.isVisaAuto ? '💳' : '💵';
+    return `
+      <tr>
+        <td>${safeEscape(d.date || '')}</td>
+        <td><span class="badge">${safeEscape(d.salesName || d.salesId || '')}</span></td>
+        <td>${fmt2(d.cash?.USD)}</td><td>${fmt2(d.cash?.EUR)}</td>
+        <td>${fmt2(d.cash?.GBP)}</td><td>${fmt2(d.cash?.LE)}</td>
+        <td>${fmt2(d.visa?.USD)}</td><td>${fmt2(d.visa?.EUR)}</td>
+        <td>${fmt2(d.visa?.GBP)}</td><td>${fmt2(d.visa?.LE)}</td>
+        <td><b>${fmt2(d.totalLE)}</b></td>
+        <td style="color:${statusColor};font-weight:700">${isVisa} ${statusText}</td>
+        <td>${safeEscape(d.savedBy || '')}</td>
+        <td>${safeEscape(d.deliveredTo || '')}</td>
+      </tr>
+    `;
+  }).join('');
+
+  return `
+    <div style="margin-top:28px">
+      <h3 style="font-size:16px;font-weight:800;color:#0f1f3d;margin-bottom:12px">
+        💰 قائمة التسليمات الفعلية (${deliveries.length})
+      </h3>
+      <div class="table-wrap">
+        <table>
+          <thead><tr>
+            <th>التاريخ</th><th>السيلز</th>
+            <th>نقدي $</th><th>نقدي €</th><th>نقدي £</th><th>نقدي LE</th>
+            <th>فيزا $</th><th>فيزا €</th><th>فيزا £</th><th>فيزا LE</th>
+            <th>TotalLE</th><th>الحالة</th><th>سجّل</th><th>المستلم</th>
+          </tr></thead>
+          <tbody>${rows}</tbody>
+        </table>
+      </div>
+    </div>
+  `;
+}
 
 function closeDetailsModal() {
   document.getElementById('detailsModal').classList.remove('open');
