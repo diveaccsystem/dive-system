@@ -656,28 +656,41 @@ function closeDeliveryModal() {
 
 function saveDelivery() {
   const btn = document.querySelector('#deliveryModal .btn-view');
+  if (btn) {
+    if (btn.disabled) return;
+    btn.disabled = true;
+    btn.style.opacity = '.6';
+    btn.textContent = '⏳ جاري الحفظ...';
+  }
+
   const salesId = document.getElementById('delSalesId').value;
   const salesName = document.getElementById('delSalesName').value;
   const dateISO = document.getElementById('delDate').value;
 
+  const resetBtn = () => {
+    if (btn) {
+      btn.disabled = false;
+      btn.style.opacity = '';
+      btn.textContent = '💾 حفظ التسليم';
+    }
+  };
+
   if (!salesId || !dateISO) {
     showAlert('⚠️ التاريخ مطلوب');
+    resetBtn();
     return;
   }
 
   const params = {
     centerName: currentUser?.centerName || '',
-    dateISO: dateISO,
-    salesId: salesId,
-    salesName: salesName,
+    dateISO,
+    salesId,
+    salesName,
     cashUSD: +document.getElementById('delCashUSD').value || 0,
     cashEUR: +document.getElementById('delCashEUR').value || 0,
     cashGBP: +document.getElementById('delCashGBP').value || 0,
     cashLE:  +document.getElementById('delCashLE').value  || 0,
-    visaUSD: 0,
-    visaEUR: 0,
-    visaGBP: 0,
-    visaLE:  0,
+    visaUSD: 0, visaEUR: 0, visaGBP: 0, visaLE: 0,
     notes: document.getElementById('delNotes').value || '',
     deliveredTo: 'الخزينة',
     savedBy: currentUser?.name || '',
@@ -687,24 +700,18 @@ function saveDelivery() {
   const totalInput = params.cashUSD + params.cashEUR + params.cashGBP + params.cashLE;
   if (totalInput <= 0) {
     showAlert('⚠️ الرجاء إدخال مبلغ واحد على الأقل');
+    resetBtn();
     return;
-  }
-
-  if (btn) {
-    if (btn.disabled) return; // منع الضغط المتكرر
-    btn.disabled = true;
-    btn.style.opacity = '.6';
-    btn.textContent = '⏳ جاري الحفظ...';
   }
 
   jsonp('saveSalesDelivery', params)
     .then(res => {
       if (!res || res.success === false) {
         showAlert(res?.message || 'خطأ في الحفظ');
+        resetBtn();
         return;
       }
       closeDeliveryModal();
-      // ✅ إضافة التسليم الجديد إلى الذاكرة المحلية
       allDeliveriesData.push({
         salesId: params.salesId,
         salesName: params.salesName,
@@ -720,18 +727,12 @@ function saveDelivery() {
       });
       applyFilters();
     })
-    .catch(e => showAlert('خطأ: ' + e.message))
-    .finally(() => {
-      if (btn) {
-        btn.disabled = false;
-        btn.style.opacity = '';
-        btn.textContent = '💾 حفظ التسليم';
-      }
-    });
+    .catch(e => {
+      showAlert('خطأ: ' + e.message);
+    })
+    .finally(resetBtn);
 }
-
 function renderDeliveriesTable(deliveries) {
-  // ✅ استبعاد الصفوف التي ليس بها أي مبالغ (نقدية أو فيزا)
   const validDeliveries = (deliveries || []).filter(d => {
     const cSum = (d.cash?.USD||0)+(d.cash?.EUR||0)+(d.cash?.GBP||0)+(d.cash?.LE||0);
     const vSum = (d.visa?.USD||0)+(d.visa?.EUR||0)+(d.visa?.GBP||0)+(d.visa?.LE||0);
@@ -756,10 +757,14 @@ function renderDeliveriesTable(deliveries) {
       <tr>
         <td>${safeEscape(d.date || '')}</td>
         <td><span class="badge">${safeEscape(d.salesName || d.salesId || '')}</span></td>
-        <td>${fmt2(d.cash?.USD)}</td><td>${fmt2(d.cash?.EUR)}</td>
-        <td>${fmt2(d.cash?.GBP)}</td><td>${fmt2(d.cash?.LE)}</td>
-        <td>${fmt2(d.visa?.USD)}</td><td>${fmt2(d.visa?.EUR)}</td>
-        <td>${fmt2(d.visa?.GBP)}</td><td>${fmt2(d.visa?.LE)}</td>
+        <td>${fmt2(d.cash?.USD)}</td>
+        <td>${fmt2(d.cash?.EUR)}</td>
+        <td>${fmt2(d.cash?.GBP)}</td>
+        <td>${fmt2(d.cash?.LE)}</td>
+        <td>${fmt2(d.visa?.USD)}</td>
+        <td>${fmt2(d.visa?.EUR)}</td>
+        <td>${fmt2(d.visa?.GBP)}</td>
+        <td>${fmt2(d.visa?.LE)}</td>
         <td><b>${fmt2(d.totalLE)}</b></td>
         <td style="color:${statusColor};font-weight:700">${isVisa} ${statusText}</td>
         <td>${safeEscape(d.savedBy || '')}</td>
@@ -775,12 +780,24 @@ function renderDeliveriesTable(deliveries) {
       </h3>
       <div class="table-wrap">
         <table>
-          <<thead><tr>
-            <th>الفاتورة / العملة</th><th>التاريخ</th>
-            <th>نقدي $</th><th>نقدي €</th><th>نقدي £</th><th>نقدي LE</th>
-            <th>فيزا $</th><th>فيزا €</th><th>فيزا £</th><th>فيزا LE</th>
-            <th>المتبقي</th>
-          </tr></thead>
+          <thead>
+            <tr>
+              <th>التاريخ</th>
+              <th>السيلز</th>
+              <th>نقدي $</th>
+              <th>نقدي €</th>
+              <th>نقدي £</th>
+              <th>نقدي LE</th>
+              <th>فيزا $</th>
+              <th>فيزا €</th>
+              <th>فيزا £</th>
+              <th>فيزا LE</th>
+              <th>TotalLE</th>
+              <th>الحالة</th>
+              <th>سجّل</th>
+              <th>المستلم</th>
+            </tr>
+          </thead>
           <tbody>${rows}</tbody>
         </table>
       </div>
