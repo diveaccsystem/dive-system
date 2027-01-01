@@ -219,37 +219,33 @@ function fmt(n){ const v=Math.round((Number(n)||0)*100)/100; return v===0?'':v.t
 // تحميل الموظفين من Users (مركز/فرع المستخدم، ونشطين)
 async function loadEmployees() {
   try {
-    const res = await jsonp('getAllUsersData', { centerName: currentUser?.centerName || '' });
-    // دعم جميع الأشكال
-    let list = [];
-    if (Array.isArray(res)) list = res;
-    else if (Array.isArray(res?.users)) list = res.users;
-    else if (Array.isArray(res?.data)) list = res.data;
-    else if (Array.isArray(res?.result)) list = res.result;
-
-    console.log('📋 getAllUsersData →', list.length, 'مستخدم. أول عنصر:', list[0]);
-
-    const centerName = (currentUser?.centerName || '').trim();
+    const res = await jsonp('getEmployeesByCenter', {
+      centerId: currentUser?.centerId || '',
+      centerName: currentUser?.centerName || ''
+    });
+    const list = Array.isArray(res) ? res : (res?.employees || []);
     const branchName = (currentUser?.branchName || '').trim();
     const isAccountant = (currentUser?.type === 'Accountant');
 
-    // فلترة مرنة
     allEmployees = list.filter(u => {
-      const c = String(u.centerName || u.center || u.CenterName || '').trim();
-      if (centerName && c && c !== centerName) return false;
+      // 1) النشط فقط
+      const active = (u.isActive === true || String(u.status || '').toLowerCase() === 'active' ||
+                      u.status === true || u.status === undefined);
+      if (!active) return false;
 
-      // الحالة النشطة (إن وُجد الحقل)
-      const st = u.status ?? u.active ?? u.isActive ?? u.Status ?? true;
-      if (st === false || String(st).toLowerCase() === 'inactive' || String(st) === '0') return false;
+      // 2) استبعاد Admin/Owner/Customer/Supplier
+      const t = String(u.type || u.userType || '').trim();
+      if (['Admin','Owner','Customer','Supplier'].includes(t)) return false;
 
+      // 3) للمحاسب: نفس الفرع
       if (isAccountant && branchName) {
-        const b = String(u.branchName || u.branch || u.BranchName || '').trim();
+        const b = String(u.branchName || '').trim();
         if (b && b !== branchName) return false;
       }
       return true;
     });
 
-    console.log('✅ بعد الفلترة →', allEmployees.length, 'موظف', allEmployees.slice(0,3));
+    console.log('✅ موظفون متاحون:', allEmployees.length);
   } catch(e) {
     console.error('loadEmployees error:', e);
     allEmployees = [];
@@ -264,10 +260,11 @@ function populateEmployeeSelect() {
   }
   sel.innerHTML = '<option value="">-- اختر الموظف --</option>' +
     allEmployees.map(u => {
-      const id = u.id || u.userId || u.UserID || u.employeeId || '';
-      const name = u.name || u.userName || u.fullName || u.Name || id;
-      const pos = u.position || u.role || u.jobTitle || '';
-      return `<option value="${safeEscape(id)}" data-name="${safeEscape(name)}">${safeEscape(name)}${pos?' - '+safeEscape(pos):''}</option>`;
+      const id = u.id || u.serial || u.userId || '';
+      const name = u.name || '';
+      const pos = u.position || '';
+      const branch = u.branchName || '';
+      return `<option value="${safeEscape(id)}" data-name="${safeEscape(name)}" data-branch="${safeEscape(branch)}">${safeEscape(name)}${pos?' - '+safeEscape(pos):''}${branch?' | '+safeEscape(branch):''}</option>`;
     }).join('');
 }
 function renderFilterUI() {
