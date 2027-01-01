@@ -220,36 +220,56 @@ function fmt(n){ const v=Math.round((Number(n)||0)*100)/100; return v===0?'':v.t
 async function loadEmployees() {
   try {
     const res = await jsonp('getAllUsersData', { centerName: currentUser?.centerName || '' });
-    const list = Array.isArray(res) ? res : (res.users || res.data || []);
-    allUsers = list;
+    // دعم جميع الأشكال
+    let list = [];
+    if (Array.isArray(res)) list = res;
+    else if (Array.isArray(res?.users)) list = res.users;
+    else if (Array.isArray(res?.data)) list = res.data;
+    else if (Array.isArray(res?.result)) list = res.result;
+
+    console.log('📋 getAllUsersData →', list.length, 'مستخدم. أول عنصر:', list[0]);
+
     const centerName = (currentUser?.centerName || '').trim();
     const branchName = (currentUser?.branchName || '').trim();
     const isAccountant = (currentUser?.type === 'Accountant');
+
+    // فلترة مرنة
     allEmployees = list.filter(u => {
-      const c = (u.centerName || u.center || '').trim();
+      const c = String(u.centerName || u.center || u.CenterName || '').trim();
       if (centerName && c && c !== centerName) return false;
-      const active = u.status === true || u.active === true || String(u.status||'').toLowerCase()==='active' || u.status === undefined;
-      if (!active) return false;
+
+      // الحالة النشطة (إن وُجد الحقل)
+      const st = u.status ?? u.active ?? u.isActive ?? u.Status ?? true;
+      if (st === false || String(st).toLowerCase() === 'inactive' || String(st) === '0') return false;
+
       if (isAccountant && branchName) {
-        const b = (u.branchName || u.branch || '').trim();
+        const b = String(u.branchName || u.branch || u.BranchName || '').trim();
         if (b && b !== branchName) return false;
       }
       return true;
     });
+
+    console.log('✅ بعد الفلترة →', allEmployees.length, 'موظف', allEmployees.slice(0,3));
   } catch(e) {
-    console.warn('loadEmployees:', e);
+    console.error('loadEmployees error:', e);
     allEmployees = [];
   }
 }
-
 function populateEmployeeSelect() {
   const sel = document.getElementById('advEmployee');
   if (!sel) return;
-  sel.innerHTML = '<option value="">-- اختر الموظف --</option>' + allEmployees.map(u =>
-    `<option value="${safeEscape(u.id || u.userId)}" data-name="${safeEscape(u.name || '')}">${safeEscape(u.name || u.id)}${u.position ? ' - '+safeEscape(u.position):''}</option>`
-  ).join('');
+  if (!allEmployees.length) {
+    sel.innerHTML = '<option value="">⚠️ لا يوجد موظفون متاحون</option>';
+    return;
+  }
+  sel.innerHTML = '<option value="">-- اختر الموظف --</option>' +
+    allEmployees.map(u => {
+      const id = u.id || u.userId || u.UserID || u.employeeId || '';
+      const name = u.name || u.userName || u.fullName || u.Name || id;
+      const pos = u.position || u.role || u.jobTitle || '';
+      return `<option value="${safeEscape(id)}" data-name="${safeEscape(name)}">${safeEscape(name)}${pos?' - '+safeEscape(pos):''}</option>`;
+    }).join('');
 }
-
 function renderFilterUI() {
   document.getElementById('mainContent').innerHTML = `
     <div class="filter-panel">
@@ -381,32 +401,56 @@ function closeAdvanceModal(){ document.getElementById('advanceModal').classList.
 function saveAdvance() {
   const btn = document.getElementById('saveAdvanceBtn');
   const empSel = document.getElementById('advEmployee');
-  const employeeId = empSel.value;
-  const opt = empSel.options[empSel.selectedIndex];
-  const employeeName = opt?.getAttribute('data-name') || '';
+  const employeeId = empSel?.value || '';
+  const opt = empSel?.options?.[empSel.selectedIndex];
+  const employeeName = opt?.getAttribute('data-name') || opt?.textContent || '';
   const dateISO = document.getElementById('advDate').value;
   const usd = +document.getElementById('advUSD').value || 0;
   const eur = +document.getElementById('advEUR').value || 0;
   const gbp = +document.getElementById('advGBP').value || 0;
   const le  = +document.getElementById('advLE').value  || 0;
-  if (!employeeId || !dateISO || (usd+eur+gbp+le) <= 0) { showAlert('⚠️ اختر الموظف وأدخل مبلغاً'); return; }
-  if (btn) { if (btn.disabled) return; btn.disabled=true; btn.textContent='⏳ جاري الحفظ...'; btn.style.opacity='.6'; }
+
+  if (!employeeId || !dateISO || (usd + eur + gbp + le) <= 0) {
+    showAlert('⚠️ اختر الموظف وأدخل مبلغاً');
+    return;
+  }
+
+  if (btn) {
+    if (btn.disabled) return;
+    btn.disabled = true;
+    btn.textContent = '⏳ جاري الحفظ...';
+    btn.style.opacity = '.6';
+  }
+
   jsonp('createCustodyAdvance', {
     centerName: currentUser?.centerName || '',
-    dateISO, employeeId, employeeName,
-    amountUSD: usd, amountEUR: eur, amountGBP: gbp, amountLE: le,
+    dateISO,
+    employeeId,
+    employeeName,
+    amountUSD: usd,
+    amountEUR: eur,
+    amountGBP: gbp,
+    amountLE: le,
     purpose: document.getElementById('advPurpose').value || '',
     notes: document.getElementById('advNotes').value || '',
     savedBy: currentUser?.name || ''
   }).then(res => {
-    if (!res?.success) { showAlert(res?.message || 'خطأ'); return; }
+    if (!res?.success) {
+      showAlert(res?.message || 'خطأ في الحفظ');
+      return;
+    }
     closeAdvanceModal();
     return loadInitialData();
-  }).catch(e => showAlert(e.message)).finally(() => {
-    if (btn) { btn.disabled=false; btn.textContent='💾 حفظ العهدة'; btn.style.opacity=''; }
+  }).catch(e => {
+    showAlert('خطأ: ' + e.message);
+  }).finally(() => {
+    if (btn) {
+      btn.disabled = false;
+      btn.textContent = '💾 حفظ العهدة';
+      btn.style.opacity = '';
+    }
   });
 }
-
 function openSettlementModal(advanceId) {
   const adv = allAdvances.find(a => a.advanceId === advanceId);
   if (!adv) return;
