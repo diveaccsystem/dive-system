@@ -913,7 +913,7 @@ function showDashboard(){
     <button class="action-btn tab-cash-1" onclick="go('CashRegister.html')">💰 إدارة الخزينة اليومية</button>
     <button class="action-btn tab-cash-2" onclick="goToExpenseRevenue()">💸 مصروفات وإيرادات</button>
     <button class="action-btn tab-cash-1" onclick="go('SalesCollections.html')">📊 تحصيلات السيلز</button>
-    <button class="action-btn tab-cash-2" onclick="go('CustodyManagement.html')">🧾 إدارة العهد</button>
+    <button class="action-btn tab-cash-2" onclick="goToCustody()">🧾 إدارة العهد</button>
   </div>
 </div>
 
@@ -990,6 +990,11 @@ function showDashboard(){
     showDashboard();
     console.log('✅ AccountantDashboard.html - تم التحميل بنجاح');
 });
+  function goToCustody() {
+  sessionStorage.setItem('custodyPrevPage', window.location.href);
+  if (typeof go === 'function') go('CustodyManagement.html');
+  else location.href = 'CustodyManagement.html';
+}
   // ═══════════════════════════════════════════════════════════════════
 // openCommissionDashboard — فتح صفحة العمولات
 // ═══════════════════════════════════════════════════════════════════
