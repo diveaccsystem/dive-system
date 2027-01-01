@@ -76,6 +76,7 @@
     <div class="header-center" id="headerInfo"></div>
     <div class="header-right">
       <button class="back-btn" onclick="goBack()">↩️ رجوع</button>
+      <button class="back-btn" onclick="if(typeof go==='function') go('CustodyManagement.html'); else location.href='CustodyManagement.html';">🧾 إدارة العهد</button>
       <span class="user-chip" id="userNameDisplay"></span>
       <button class="logout-btn" onclick="logout()">🚪 خروج</button>
     </div>
