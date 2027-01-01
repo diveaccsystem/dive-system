@@ -202,18 +202,13 @@ function jsonp(action, params = {}) {
 function safeEscape(s){ if(!s) return ''; return String(s).replace(/[&<>]/g,m=>({'&':'&amp;','<':'&lt;','>':'&gt;'}[m])); }
 function showAlert(m){ alert(m); }
 function logout() {
-  // حفظ الصفحة السابقة قبل تسجيل الخروج
-  const prev = sessionStorage.getItem('previousPage') || document.referrer || '';
-  if (typeof Session !== 'undefined' && Session.logout) {
-    Session.logout(); // يمسح الجلسة
-  } else {
-    sessionStorage.clear();
-  }
-  // التوجيه للصفحة السابقة إن وُجدت، وإلا للداشبورد
-  if (prev && !prev.includes('index.html')) {
+   const prev = sessionStorage.getItem('custodyPrevPage');
+  if (prev && prev !== window.location.href) {
     location.href = prev;
+  } else if (typeof go === 'function') {
+    go('AccountantDashboard.html');
   } else {
-    location.href = 'index.html';
+    location.href = 'AccountantDashboard.html';
   }
 }
 function goBack(){ if(typeof go==='function') go('AccountantDashboard.html'); else location.href='AccountantDashboard.html'; }
