@@ -201,7 +201,21 @@ function jsonp(action, params = {}) {
 
 function safeEscape(s){ if(!s) return ''; return String(s).replace(/[&<>]/g,m=>({'&':'&amp;','<':'&lt;','>':'&gt;'}[m])); }
 function showAlert(m){ alert(m); }
-function logout(){ if(typeof Session!=='undefined'&&Session.logout) Session.logout(); else { sessionStorage.clear(); location.href='index.html'; } }
+function logout() {
+  // حفظ الصفحة السابقة قبل تسجيل الخروج
+  const prev = sessionStorage.getItem('previousPage') || document.referrer || '';
+  if (typeof Session !== 'undefined' && Session.logout) {
+    Session.logout(); // يمسح الجلسة
+  } else {
+    sessionStorage.clear();
+  }
+  // التوجيه للصفحة السابقة إن وُجدت، وإلا للداشبورد
+  if (prev && !prev.includes('index.html')) {
+    location.href = prev;
+  } else {
+    location.href = 'index.html';
+  }
+}
 function goBack(){ if(typeof go==='function') go('AccountantDashboard.html'); else location.href='AccountantDashboard.html'; }
 
 function getTodayISO(){ const d=new Date(); return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`; }
