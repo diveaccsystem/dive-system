@@ -563,17 +563,22 @@ function showDetails(salesId, salesName) {
   );
 
   document.getElementById('modalTitle').textContent = '📄 فواتير: ' + (salesName || salesId);
-  document.getElementById('detailsBody').innerHTML = invoices.length
-    ? invoices.map(inv => `
-        <tr>
-          <td>${safeEscape(inv.voucherNo)}</td>
-          <td>${safeEscape(inv.activeDate || inv.issueDate)}</td>
-          <td>${fmt(inv.cash.USD)}</td><td>${fmt(inv.cash.EUR)}</td><td>${fmt(inv.cash.GBP)}</td><td>${fmt(inv.cash.LE)}</td>
-          <td>${fmt(inv.visa.USD)}</td><td>${fmt(inv.visa.EUR)}</td><td>${fmt(inv.visa.GBP)}</td><td>${fmt(inv.visa.LE)}</td>
-          <td>${fmt(inv.rest)}</td>
-        </tr>
-      `).join('')
-    : '<tr><td colspan="11">لا توجد فواتير في هذه الفترة</td></tr>';
+
+  if (!invoices.length) {
+    document.getElementById('detailsBody').innerHTML = '<tr><td colspan="12">لا توجد فواتير في هذه الفترة</td></tr>';
+    document.getElementById('detailsModal').classList.add('open');
+    return;
+  }
+
+  document.getElementById('detailsBody').innerHTML = invoices.map(inv => `
+    <tr>
+      <td><b>${safeEscape(inv.voucherNo)}</b> <span class="badge" style="font-size:11px">${safeEscape(inv.currency || 'LE')}</span></td>
+      <td>${safeEscape(inv.activeDate || inv.issueDate)}</td>
+      <td>${fmt(inv.cash.USD)}</td><td>${fmt(inv.cash.EUR)}</td><td>${fmt(inv.cash.GBP)}</td><td>${fmt(inv.cash.LE)}</td>
+      <td>${fmt(inv.visa.USD)}</td><td>${fmt(inv.visa.EUR)}</td><td>${fmt(inv.visa.GBP)}</td><td>${fmt(inv.visa.LE)}</td>
+      <td>${fmt(inv.rest)}</td>
+    </tr>
+  `).join('');
 
   document.getElementById('detailsModal').classList.add('open');
 }
@@ -726,7 +731,14 @@ function saveDelivery() {
 }
 
 function renderDeliveriesTable(deliveries) {
-  if (!deliveries || !deliveries.length) {
+  // ✅ استبعاد الصفوف التي ليس بها أي مبالغ (نقدية أو فيزا)
+  const validDeliveries = (deliveries || []).filter(d => {
+    const cSum = (d.cash?.USD||0)+(d.cash?.EUR||0)+(d.cash?.GBP||0)+(d.cash?.LE||0);
+    const vSum = (d.visa?.USD||0)+(d.visa?.EUR||0)+(d.visa?.GBP||0)+(d.visa?.LE||0);
+    return (cSum + vSum) > 0;
+  });
+
+  if (!validDeliveries.length) {
     return `<div class="no-data" style="margin-top:24px">📭 لا توجد تسليمات في الفترة المحددة</div>`;
   }
 
@@ -736,7 +748,7 @@ function renderDeliveriesTable(deliveries) {
     return v === 0 ? '' : v.toFixed(2);
   };
 
-  const rows = deliveries.map(d => {
+  const rows = validDeliveries.map(d => {
     const statusText = d.status === 'Confirmed' ? '✅ مؤكد' : '⏳ معلق';
     const statusColor = d.status === 'Confirmed' ? '#16a34a' : '#ea580c';
     const isVisa = d.isVisaAuto ? '💳' : '💵';
@@ -759,15 +771,15 @@ function renderDeliveriesTable(deliveries) {
   return `
     <div style="margin-top:28px">
       <h3 style="font-size:16px;font-weight:800;color:#0f1f3d;margin-bottom:12px">
-        💰 قائمة التسليمات الفعلية (${deliveries.length})
+        💰 قائمة التسليمات الفعلية (${validDeliveries.length})
       </h3>
       <div class="table-wrap">
         <table>
-          <thead><tr>
-            <th>التاريخ</th><th>السيلز</th>
+          <<thead><tr>
+            <th>الفاتورة / العملة</th><th>التاريخ</th>
             <th>نقدي $</th><th>نقدي €</th><th>نقدي £</th><th>نقدي LE</th>
             <th>فيزا $</th><th>فيزا €</th><th>فيزا £</th><th>فيزا LE</th>
-            <th>TotalLE</th><th>الحالة</th><th>سجّل</th><th>المستلم</th>
+            <th>المتبقي</th>
           </tr></thead>
           <tbody>${rows}</tbody>
         </table>
@@ -775,7 +787,7 @@ function renderDeliveriesTable(deliveries) {
     </div>
   `;
 }
-
+  
 function closeDetailsModal() {
   document.getElementById('detailsModal').classList.remove('open');
 }
