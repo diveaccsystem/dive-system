@@ -210,15 +210,15 @@ function getTodayISO() {
 function showAlert(m) { alert(m); }
 
 function logout() {
-  if (typeof Session !== 'undefined' && Session.logout) Session.logout();
-  else { sessionStorage.clear(); location.href = 'index.html'; }
+   const prev = sessionStorage.getItem('custodyPrevPage');
+  if (prev && prev !== window.location.href) {
+    location.href = prev;
+  } else if (typeof go === 'function') {
+    go('AccountantDashboard.html');
+  } else {
+    location.href = 'AccountantDashboard.html';
+  }
 }
-
-function goBack() {
-  if (typeof go === 'function') go('AccountantDashboard.html');
-  else location.href = 'AccountantDashboard.html';
-}
-
 // ✅ إخفاء الأصفار + تقريب لمنزلتين
 function fmt(val) {
   const n = Math.round((Number(val) || 0) * 100) / 100;
