@@ -61,7 +61,8 @@
     .loader{text-align:center;padding:40px;color:#94a3b8;}
     .spinner{width:32px;height:32px;border:3px solid var(--border);border-top-color:var(--blue);border-radius:50%;animation:spin 1s linear infinite;margin:0 auto 12px;}
     @keyframes spin{to{transform:rotate(360deg)}}
-
+    .money-grid { display:grid; grid-template-columns:repeat(4,1fr); gap:6px; }
+    .money-grid input { padding:6px; font-size:12px; width:100%; min-width:0; }
     .modal{display:none;position:fixed;inset:0;background:rgba(0,0,0,.5);align-items:center;justify-content:center;z-index:9999;}
     .modal.open{display:flex;}
     .modal-box{background:white;width:92%;max-width:520px;border-radius:22px;padding:24px;max-height:85vh;overflow:auto;box-shadow:0 20px 40px rgba(0,0,0,.3);}
@@ -121,9 +122,8 @@
 </div>
 
 <!-- Modal تسوية -->
-<!-- Modal تسوية -->
 <div id="settlementModal" class="modal">
-  <div class="modal-box">
+  <div class="modal-box" style="max-width:600px">
     <div class="modal-title">
       <span>📝 تسوية العهدة</span>
       <button class="btn-close" onclick="closeSettlementModal()">✖ إغلاق</button>
@@ -140,19 +140,39 @@
       </div>
     </div>
 
-    <div class="filter-row">
-      <div class="filter-group">
-        <label>💰 المبلغ (بعملة العهدة)</label>
-        <input type="number" step="0.01" id="setAmount" class="filter-input">
+    <div style="background:#f8fafc;border-radius:12px;padding:12px;margin-bottom:12px">
+      <div style="font-size:12px;font-weight:800;color:#1a2540;margin-bottom:8px">💰 تسوية من المتبقي (اختر ما يسدده الموظف من كل عملة):</div>
+      <div class="money-grid">
+        <div class="filter-group"><label>متبقي $</label><input type="number" step="0.01" id="setRemUSD" class="filter-input" style="padding:6px;font-size:12px"></div>
+        <div class="filter-group"><label>متبقي €</label><input type="number" step="0.01" id="setRemEUR" class="filter-input" style="padding:6px;font-size:12px"></div>
+        <div class="filter-group"><label>متبقي £</label><input type="number" step="0.01" id="setRemGBP" class="filter-input" style="padding:6px;font-size:12px"></div>
+        <div class="filter-group"><label>متبقي LE</label><input type="number" step="0.01" id="setRemLE" class="filter-input" style="padding:6px;font-size:12px"></div>
       </div>
-      <div class="filter-group">
-        <label>💱 العملة</label>
-        <select id="setCurrency" class="filter-select">
-          <option value="USD">USD $</option>
-          <option value="EUR">EUR €</option>
-          <option value="GBP">GBP £</option>
-          <option value="LE">LE</option>
-        </select>
+      <div style="font-size:11px;color:#5a6a8a;margin-top:6px">📌 المتبقي الكلي: <b id="setRemainingTotal">—</b></div>
+    </div>
+
+    <div style="background:#fff7ed;border:1px solid #fdba74;border-radius:12px;padding:12px;margin-bottom:12px">
+      <label style="display:flex;align-items:center;gap:8px;font-weight:700;font-size:13px;color:#9a3412;cursor:pointer">
+        <input type="checkbox" id="setUseConversion" onchange="toggleConversionFields()">
+        💱 تحويل من عملة مختلفة (للمحاسب فقط)
+      </label>
+      <div id="setConversionFields" style="display:none;margin-top:10px">
+        <div class="filter-row" style="margin-bottom:8px">
+          <div class="filter-group"><label>عملة الدفع الفعلية</label>
+            <select id="setCurrency" class="filter-select">
+              <option value="USD">USD $</option>
+              <option value="EUR">EUR €</option>
+              <option value="GBP">GBP £</option>
+              <option value="LE">LE</option>
+            </select>
+          </div>
+          <div class="filter-group"><label>المبلغ المدفوع</label><input type="number" step="0.01" id="setOriginalAmount" class="filter-input"></div>
+        </div>
+        <div class="filter-row" style="margin-bottom:8px">
+          <div class="filter-group"><label>سعر الصرف</label><input type="number" step="0.0001" id="setExchangeRate" class="filter-input"></div>
+          <div class="filter-group"><label>تاريخ سعر الصرف</label><input type="date" id="setExchangeRateDate" class="filter-input"></div>
+        </div>
+        <div class="filter-group"><label>اعتماد المحاسب</label><input type="text" id="setApprovedBy" class="filter-input" placeholder="اسم المحاسب"></div>
       </div>
     </div>
 
@@ -167,17 +187,27 @@
 
 <!-- Modal رد متبقي -->
 <div id="returnModal" class="modal">
-  <div class="modal-box">
+  <div class="modal-box" style="max-width:560px">
     <div class="modal-title">
       <span>↩️ رد المتبقي للخزينة</span>
       <button class="btn-close" onclick="closeReturnModal()">✖ إغلاق</button>
     </div>
     <input type="hidden" id="retAdvanceId">
     <div class="total-bar" id="retAdvanceInfo"></div>
+
     <div class="filter-row">
       <div class="filter-group"><label>📅 التاريخ</label><input type="date" id="retDate" class="filter-input"></div>
-      <div class="filter-group"><label>💰 المبلغ (LE)</label><input type="number" step="0.01" id="retAmount" class="filter-input"></div>
     </div>
+
+    <div class="money-grid" style="margin-bottom:10px">
+      <div class="filter-group"><label>مردود $</label><input type="number" step="0.01" id="retUSD" class="filter-input" style="padding:6px;font-size:12px"></div>
+      <div class="filter-group"><label>مردود €</label><input type="number" step="0.01" id="retEUR" class="filter-input" style="padding:6px;font-size:12px"></div>
+      <div class="filter-group"><label>مردود £</label><input type="number" step="0.01" id="retGBP" class="filter-input" style="padding:6px;font-size:12px"></div>
+      <div class="filter-group"><label>مردود LE</label><input type="number" step="0.01" id="retLE" class="filter-input" style="padding:6px;font-size:12px"></div>
+    </div>
+
+    <div class="filter-group" style="margin-bottom:10px"><label>📝 ملاحظات</label><input type="text" id="retNotes" class="filter-input"></div>
+
     <div style="display:flex;gap:10px;margin-top:12px">
       <button class="btn-view" id="saveReturnBtn" onclick="saveReturn()" style="background:linear-gradient(135deg,#ea580c,#c2410c)">↩️ رد المتبقي للخزينة</button>
       <button class="btn-view" id="deductSalaryBtn" onclick="deductFromSalary()" style="background:linear-gradient(135deg,#dc2626,#b91c1c)">💼 خصم من المرتب</button>
@@ -388,32 +418,33 @@ function renderReport(advances, summary) {
       <div class="table-wrap">
         <table>
           <thead><tr>
-            <th>AdvanceID</th><th>التاريخ</th><th>الموظف</th><th>الغرض</th>
-            <th>المبلغ (LE)</th><th>المسوّى (LE)</th><th>المردود (LE)</th><th>المتبقي (LE)</th>
-            <th>الحالة</th><th>إجراءات</th>
-          </tr></thead>
-          <tbody>
-            ${advances.map(a => `
-              <tr>
-                <td>${safeEscape(a.advanceId)}</td>
-                <td>${safeEscape((a.date||'').slice(0,10))}</td>
-                <td><span class="badge">${safeEscape(a.employeeName || a.employeeId)}</span></td>
-                <td>${safeEscape(a.purpose||'')}</td>
-                <td><b>${fmt(a.totalLE) || '0.00'}</b></td>
-                <td>${fmt(a.settledLE)}</td>
-                <td>${fmt(a.returnedLE)}</td>
-                <td><b>${fmt(a.remainingLE) || '0.00'}</b></td>
-                <td><span class="status-${a.status}">${a.status}</span></td>
-                <td>
-                  <div class="row-actions">
-                    <button class="mini-btn settle" ${a.status==='Closed'?'disabled':''} onclick="openSettlementModal('${safeEscape(a.advanceId)}')">📝 تسوية</button>
-                    <button class="mini-btn return" ${a.status==='Closed'?'disabled':''} onclick="openReturnModal('${safeEscape(a.advanceId)}')">↩️ رد</button>
-                    <button class="mini-btn details" onclick="showDetails('${safeEscape(a.advanceId)}')">📄 تفاصيل</button>
-                  </div>
-                </td>
-              </tr>
-            `).join('')}
-          </tbody>
+  <th>AdvanceID</th><th>التاريخ</th><th>الموظف</th><th>الغرض</th>
+  <th>متبقي $</th><th>متبقي €</th><th>متبقي £</th><th>متبقي LE</th>
+  <th>إجمالي LE (للعرض)</th><th>الحالة</th><th>إجراءات</th>
+</tr></thead>
+<tbody>
+  ${advances.map(a => `
+    <tr>
+      <td>${safeEscape(a.advanceId)}</td>
+      <td>${safeEscape((a.date||'').slice(0,10))}</td>
+      <td><span class="badge">${safeEscape(a.employeeName || a.employeeId)}</span></td>
+      <td>${safeEscape(a.purpose||'')}</td>
+      <td>${fmt(a.remaining?.USD)}</td>
+      <td>${fmt(a.remaining?.EUR)}</td>
+      <td>${fmt(a.remaining?.GBP)}</td>
+      <td>${fmt(a.remaining?.LE)}</td>
+      <td><b>${fmt(a.remainingLE) || '0.00'}</b></td>
+      <td><span class="status-${a.status}">${a.status}</span></td>
+      <td>
+        <div class="row-actions">
+          <button class="mini-btn settle" ${a.status==='Closed'?'disabled':''} onclick="openSettlementModal('${safeEscape(a.advanceId)}')">📝 تسوية</button>
+          <button class="mini-btn return" ${a.status==='Closed'?'disabled':''} onclick="openReturnModal('${safeEscape(a.advanceId)}')">↩️ رد</button>
+          <button class="mini-btn details" onclick="showDetails('${safeEscape(a.advanceId)}')">📄 تفاصيل</button>
+        </div>
+      </td>
+    </tr>
+  `).join('')}
+</tbody>
         </table>
       </div>`;
   }
@@ -484,15 +515,29 @@ async function openSettlementModal(advanceId) {
   const adv = allAdvances.find(a => a.advanceId === advanceId);
   if (!adv) return;
   document.getElementById('setAdvanceId').value = advanceId;
+
+  // ملخص المتبقي لكل عملة
+  const rem = adv.remaining || { USD:0, EUR:0, GBP:0, LE:0 };
+  const remStr = ['USD','EUR','GBP','LE'].filter(c => rem[c] > 0)
+    .map(c => `${rem[c]} ${c}`).join(' + ') || '0';
   document.getElementById('setAdvanceInfo').innerHTML =
-    `العهدة: <b>${safeEscape(adv.advanceId)}</b> | الموظف: <b>${safeEscape(adv.employeeName)}</b> | المتبقي: <b>${(adv.remainingLE||0).toFixed(2)} LE</b>`;
+    `العهدة: <b>${safeEscape(adv.advanceId)}</b> | الموظف: <b>${safeEscape(adv.employeeName)}</b> | المتبقي: <b>${remStr}</b>`;
 
-  // ✅ عملة العهدة افتراضياً
-  document.getElementById('setCurrency').value = adv.amountCurrency || 'LE';
+  // تعبئة حقول المتبقي لكل عملة (فقط القيم > 0)
+  document.getElementById('setRemUSD').value = rem.USD > 0 ? rem.USD : '';
+  document.getElementById('setRemEUR').value = rem.EUR > 0 ? rem.EUR : '';
+  document.getElementById('setRemGBP').value = rem.GBP > 0 ? rem.GBP : '';
+  document.getElementById('setRemLE').value  = rem.LE  > 0 ? rem.LE  : '';
+  document.getElementById('setRemainingTotal').textContent = (adv.remainingLE||0).toFixed(2) + ' LE';
+
   document.getElementById('setDate').value = getTodayISO();
-  ['setAccount','setAmount','setDocNo','setNotes'].forEach(id => document.getElementById(id).value = '');
+  ['setAccount','setDocNo','setNotes','setOriginalAmount','setExchangeRate','setApprovedBy'].forEach(id => {
+    const el = document.getElementById(id); if (el) el.value = '';
+  });
+  document.getElementById('setUseConversion').checked = false;
+  document.getElementById('setConversionFields').style.display = 'none';
 
-  // ✅ جلب قائمة بنود المصروفات
+  // ✅ جلب بنود المصروفات
   try {
     const accRes = await jsonp('getExpenseAccountsList', { centerName: currentUser?.centerName || '' });
     const accounts = accRes.accounts || [];
@@ -501,49 +546,106 @@ async function openSettlementModal(advanceId) {
 
   document.getElementById('settlementModal').classList.add('open');
 }
+
+function toggleConversionFields() {
+  const cb = document.getElementById('setUseConversion');
+  document.getElementById('setConversionFields').style.display = cb.checked ? 'block' : 'none';
+}
 function closeSettlementModal(){ document.getElementById('settlementModal').classList.remove('open'); }
 
-function saveSettlement() {
+async function saveSettlement() {
   const btn = document.getElementById('saveSettlementBtn');
   const advanceId = document.getElementById('setAdvanceId').value;
-  const originalAmount = +document.getElementById('setAmount').value || 0;
-  const currency = document.getElementById('setCurrency').value || 'LE';
   const account = document.getElementById('setAccount').value.trim();
   const dateISO = document.getElementById('setDate').value;
+  if (!advanceId || !dateISO || !account) { showAlert('⚠️ التاريخ والبند مطلوبان'); return; }
 
-  if (!advanceId || !dateISO || !account || originalAmount <= 0) {
-    showAlert('⚠️ الحقول مطلوبة');
+  const useConversion = document.getElementById('setUseConversion').checked;
+  const amountUSD = +document.getElementById('setRemUSD').value || 0;
+  const amountEUR = +document.getElementById('setRemEUR').value || 0;
+  const amountGBP = +document.getElementById('setRemGBP').value || 0;
+  const amountLE  = +document.getElementById('setRemLE').value  || 0;
+
+  if (!useConversion && (amountUSD + amountEUR + amountGBP + amountLE) <= 0) {
+    showAlert('⚠️ أدخل مبلغاً واحداً على الأقل');
     return;
   }
+  if (useConversion) {
+    const origAmt = +document.getElementById('setOriginalAmount').value || 0;
+    const exRate  = +document.getElementById('setExchangeRate').value || 0;
+    const approvedBy = document.getElementById('setApprovedBy').value.trim();
+    if (origAmt <= 0 || exRate <= 0 || !approvedBy) {
+      showAlert('⚠️ التحويل يتطلب: المبلغ + سعر الصرف + اعتماد المحاسب');
+      return;
+    }
+  }
+
   if (btn) { if (btn.disabled) return; btn.disabled=true; btn.textContent='⏳...'; btn.style.opacity='.6'; }
 
-  jsonp('addCustodySettlement', {
-    centerName: currentUser?.centerName || '',
-    advanceId, dateISO,
-    expenseAccount: account,
-    originalAmount: originalAmount,
-    currency: currency,
-    documentNo: document.getElementById('setDocNo').value || '',
-    notes: document.getElementById('setNotes').value || '',
-    savedBy: currentUser?.name || ''
-  }).then(res => {
-    if (!res?.success) { showAlert(res?.message || 'خطأ'); return; }
+  try {
+    if (useConversion) {
+      // ✅ بند تحويل
+      const currency = document.getElementById('setCurrency').value;
+      const originalAmount = +document.getElementById('setOriginalAmount').value || 0;
+      const exchangeRate = +document.getElementById('setExchangeRate').value || 0;
+      const exchangeRateDate = document.getElementById('setExchangeRateDate').value || dateISO;
+      const approvedBy = document.getElementById('setApprovedBy').value.trim();
+
+      // تحديد عملة العهدة التي سيُخصم منها
+      const adv = allAdvances.find(a => a.advanceId === advanceId);
+      const rem = adv?.remaining || {};
+      const custodyCurrency = ['USD','EUR','GBP','LE'].find(c => (rem[c]||0) > 0) || 'LE';
+
+      const res = await jsonp('addCustodySettlement', {
+        centerName: currentUser?.centerName || '',
+        advanceId, dateISO, expenseAccount: account,
+        originalAmount, currency,
+        custodyCurrency,
+        exchangeRate, exchangeRateDate, approvedBy,
+        documentNo: document.getElementById('setDocNo').value || '',
+        notes: document.getElementById('setNotes').value || '',
+        savedBy: currentUser?.name || ''
+      });
+      if (!res?.success) { showAlert(res?.message || 'خطأ'); return; }
+    } else {
+      // ✅ بند واحد لكل عملة (إن وُجدت مبالغ)
+      const currs = { USD: amountUSD, EUR: amountEUR, GBP: amountGBP, LE: amountLE };
+      for (const cur of ['USD','EUR','GBP','LE']) {
+        const amt = currs[cur];
+        if (amt <= 0) continue;
+        const res = await jsonp('addCustodySettlement', {
+          centerName: currentUser?.centerName || '',
+          advanceId, dateISO, expenseAccount: account,
+          originalAmount: amt, currency: cur,
+          custodyCurrency: cur,
+          amountInCustodyCurrency: amt,
+          documentNo: document.getElementById('setDocNo').value || '',
+          notes: document.getElementById('setNotes').value || '',
+          savedBy: currentUser?.name || ''
+        });
+        if (!res?.success) { showAlert(`خطأ في ${cur}: ` + (res?.message || '')); return; }
+      }
+    }
     closeSettlementModal();
     return loadInitialData();
-  }).catch(e => showAlert(e.message)).finally(() => {
+  } catch(e) {
+    showAlert(e.message);
+  } finally {
     if (btn) { btn.disabled=false; btn.textContent='💾 حفظ التسوية'; btn.style.opacity=''; }
-  });
+  }
 }
 function deductFromSalary() {
   const btn = document.getElementById('deductSalaryBtn');
   const advanceId = document.getElementById('retAdvanceId').value;
   const dateISO = document.getElementById('retDate').value;
   if (!advanceId || !dateISO) { showAlert('⚠️ التاريخ مطلوب'); return; }
-  if (!confirm('هل تريد خصم المتبقي من مرتب الموظف؟')) return;
+  if (!confirm('هل تريد خصم كامل المتبقي (بكل عملاته) من مرتب الموظف؟ سيتم تحويله للجنيه بسعر الصرف الحالي.')) return;
   if (btn) { if (btn.disabled) return; btn.disabled=true; btn.textContent='⏳...'; btn.style.opacity='.6'; }
   jsonp('deductCustodyFromSalary', {
     centerName: currentUser?.centerName || '',
-    advanceId, dateISO, savedBy: currentUser?.name || ''
+    advanceId, dateISO,
+    notes: document.getElementById('retNotes').value || '',
+    savedBy: currentUser?.name || ''
   }).then(res => {
     if (!res?.success) { showAlert(res?.message || 'خطأ'); return; }
     closeReturnModal();
@@ -557,30 +659,46 @@ function openReturnModal(advanceId) {
   const adv = allAdvances.find(a => a.advanceId === advanceId);
   if (!adv) return;
   document.getElementById('retAdvanceId').value = advanceId;
+
+  const rem = adv.remaining || { USD:0, EUR:0, GBP:0, LE:0 };
+  const remStr = ['USD','EUR','GBP','LE'].filter(c => rem[c] > 0).map(c => `${rem[c]} ${c}`).join(' + ') || '0';
   document.getElementById('retAdvanceInfo').innerHTML =
-    `العهدة: <b>${safeEscape(adv.advanceId)}</b> | المتبقي: <b>${(adv.remainingLE||0).toFixed(2)} LE</b>`;
+    `العهدة: <b>${safeEscape(adv.advanceId)}</b> | المتبقي: <b>${remStr}</b>`;
+
   document.getElementById('retDate').value = getTodayISO();
-  document.getElementById('retAmount').value = (adv.remainingLE||0).toFixed(2);
+  // ✅ تعبئة الحقول بالمتبقي لكل عملة (فقط > 0)
+  document.getElementById('retUSD').value = rem.USD > 0 ? rem.USD : '';
+  document.getElementById('retEUR').value = rem.EUR > 0 ? rem.EUR : '';
+  document.getElementById('retGBP').value = rem.GBP > 0 ? rem.GBP : '';
+  document.getElementById('retLE').value  = rem.LE  > 0 ? rem.LE  : '';
+  document.getElementById('retNotes').value = '';
   document.getElementById('returnModal').classList.add('open');
 }
 function closeReturnModal(){ document.getElementById('returnModal').classList.remove('open'); }
 
-function saveReturn() {
+async function saveReturn() {
   const btn = document.getElementById('saveReturnBtn');
   const advanceId = document.getElementById('retAdvanceId').value;
-  const amountLE = +document.getElementById('retAmount').value || 0;
   const dateISO = document.getElementById('retDate').value;
-  if (!advanceId || !dateISO || amountLE <= 0) { showAlert('⚠️ الحقول مطلوبة'); return; }
+  const returnUSD = +document.getElementById('retUSD').value || 0;
+  const returnEUR = +document.getElementById('retEUR').value || 0;
+  const returnGBP = +document.getElementById('retGBP').value || 0;
+  const returnLE  = +document.getElementById('retLE').value  || 0;
+  if (!advanceId || !dateISO) { showAlert('⚠️ التاريخ مطلوب'); return; }
+  if ((returnUSD + returnEUR + returnGBP + returnLE) <= 0) { showAlert('⚠️ أدخل مبلغاً واحداً على الأقل'); return; }
   if (btn) { if (btn.disabled) return; btn.disabled=true; btn.textContent='⏳...'; btn.style.opacity='.6'; }
   jsonp('returnCustodyRemainder', {
     centerName: currentUser?.centerName || '',
-    advanceId, dateISO, amountLE, savedBy: currentUser?.name || ''
+    advanceId, dateISO,
+    returnUSD, returnEUR, returnGBP, returnLE,
+    notes: document.getElementById('retNotes').value || '',
+    savedBy: currentUser?.name || ''
   }).then(res => {
     if (!res?.success) { showAlert(res?.message || 'خطأ'); return; }
     closeReturnModal();
     return loadInitialData();
   }).catch(e => showAlert(e.message)).finally(() => {
-    if (btn) { btn.disabled=false; btn.textContent='💾 حفظ الرد'; btn.style.opacity=''; }
+    if (btn) { btn.disabled=false; btn.textContent='↩️ رد المتبقي للخزينة'; btn.style.opacity=''; }
   });
 }
 
@@ -592,25 +710,33 @@ async function showDetails(advanceId) {
     const res = await jsonp('getCustodyAdvanceDetails', { centerName: currentUser?.centerName || '', advanceId });
     if (!res?.success) { document.getElementById('detailsBody').innerHTML = `<div class="no-data">⚠️ ${safeEscape(res?.message||'خطأ')}</div>`; return; }
     const a = res.advance, sets = res.settlements || [];
+       const rem = a.remaining || { USD:0, EUR:0, GBP:0, LE:0 };
+    const remStr = ['USD','EUR','GBP','LE'].filter(c => rem[c] > 0).map(c => `${rem[c]} ${c}`).join(' + ') || '0';
+
     document.getElementById('detailsBody').innerHTML = `
       <div class="total-bar">
-        👤 ${safeEscape(a.employeeName)} | 💰 المصروف: <b>${(a.totalLE||0).toFixed(2)}</b> |
-        ✅ المسوّى: <b>${(a.settledLE||0).toFixed(2)}</b> | ↩️ المردود: <b>${(a.returnedLE||0).toFixed(2)}</b> |
-        ⚠️ المتبقي: <b>${(a.remainingLE||0).toFixed(2)}</b> | الحالة: <b>${safeEscape(a.status)}</b>
+        👤 ${safeEscape(a.employeeName)} | 💰 المصروف: <b>${(a.totalLE||0).toFixed(2)} LE</b> |
+        ⚠️ المتبقي: <b>${remStr}</b> (${(a.remainingLE||0).toFixed(2)} LE) | الحالة: <b>${safeEscape(a.status)}</b>
       </div>
       <div class="table-wrap">
         <table>
-          <thead><tr><th>التاريخ</th><th>بند المصروف</th><th>المبلغ (LE)</th><th>مستند</th><th>ملاحظات</th><th>سجّل</th></tr></thead>
+          <thead><tr>
+            <th>التاريخ</th><th>بند المصروف</th><th>المبلغ الأصلي</th><th>العملة</th>
+            <th>خصم من العهدة</th><th>سعر الصرف</th><th>اعتماد</th><th>مستند</th><th>سجّل</th>
+          </tr></thead>
           <tbody>
             ${sets.length ? sets.map(s => `
               <tr>
                 <td>${safeEscape((s.date||'').slice(0,10))}</td>
                 <td>${safeEscape(s.expenseAccount)}</td>
-                <td>${(s.amountLE||0).toFixed(2)}</td>
+                <td>${(s.originalAmount||0).toFixed(2)}</td>
+                <td>${safeEscape(s.currency)}</td>
+                <td>${(s.amountInCustodyCurrency||s.amountLE||0).toFixed(2)} ${safeEscape(s.custodyCurrency||s.currency||'')}</td>
+                <td>${s.exchangeRate ? s.exchangeRate : '—'}</td>
+                <td>${safeEscape(s.approvedBy||'—')}</td>
                 <td>${safeEscape(s.documentNo||'')}</td>
-                <td>${safeEscape(s.notes||'')}</td>
                 <td>${safeEscape(s.savedBy||'')}</td>
-              </tr>`).join('') : '<tr><td colspan="6" class="no-data">لا توجد تسويات</td></tr>'}
+              </tr>`).join('') : '<tr><td colspan="9" class="no-data">لا توجد تسويات</td></tr>'}
           </tbody>
         </table>
       </div>`;
@@ -644,6 +770,7 @@ window.openReturnModal = openReturnModal;
 window.closeReturnModal = closeReturnModal;
 window.saveReturn = saveReturn;
 window.showDetails = showDetails;
+window.toggleConversionFields = toggleConversionFields;
 window.closeDetailsModal = closeDetailsModal;
 </script>
 </body>
