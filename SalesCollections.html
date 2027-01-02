@@ -149,7 +149,7 @@ let currentUser = null;
 let allInvoicesData = [];   // ✅ كل الفواتير المحملة مرة واحدة
 let cashCountData = null;
 let allDeliveriesData = [];
-  
+
 // ============================================================
 // ✅ نفس آلية باقي الملفات
 // ============================================================
@@ -619,7 +619,7 @@ function showDetails(salesId, salesName) {
   document.getElementById('detailsBody').innerHTML = invoices.map(inv => `
     <tr>
       <td><b>${safeEscape(inv.voucherNo)}</b> <span class="badge" style="font-size:11px">${safeEscape(inv.currency || 'LE')}</span></td>
-      <td>${safeEscape(inv.activeDate || inv.issueDate)}</td>
+       <td>${safeEscape(displayDate(inv.issueDate || inv.activeDate))}</td>
       <td>${fmt(inv.cash.USD)}</td><td>${fmt(inv.cash.EUR)}</td><td>${fmt(inv.cash.GBP)}</td><td>${fmt(inv.cash.LE)}</td>
       <td>${fmt(inv.visa.USD)}</td><td>${fmt(inv.visa.EUR)}</td><td>${fmt(inv.visa.GBP)}</td><td>${fmt(inv.visa.LE)}</td>
       <td>${fmt(inv.rest)}</td>
@@ -635,9 +635,10 @@ function showDetails(salesId, salesName) {
 function openDeliveryModal(salesId, salesName) {
   document.getElementById('delSalesId').value = salesId || '';
   document.getElementById('delSalesName').value = salesName || '';
+  // ✅ تاريخ الفلتر المختار (ISO) أو تاريخ اليوم
   const fFrom = document.getElementById('fromDate')?.value || '';
   const fTo = document.getElementById('toDate')?.value || '';
-  const defaultDate = (fFrom && fTo && fFrom === fTo) ? fFrom : (fTo || fFrom || getTodayISO());
+  const defaultDate = (fFrom && fTo && fFrom === fTo) ? fFrom : (fTo || fFrom || new Date().toISOString().slice(0, 10));
   document.getElementById('delDate').value = defaultDate;
   // تصفير الحقول
   ['delCashUSD','delCashEUR','delCashGBP','delCashLE','delNotes'].forEach(id => {
@@ -808,7 +809,7 @@ function renderDeliveriesTable(deliveries) {
     const isVisa = d.isVisaAuto ? '💳' : '💵';
     return `
       <tr>
-        <td>${safeEscape(d.date || '')}</td>
+         <td>${safeEscape(d.dateStr || displayDate(d.date))}</td>
         <td><span class="badge">${safeEscape(d.salesName || d.salesId || '')}</span></td>
         <td>${fmt2(d.cash?.USD)}</td>
         <td>${fmt2(d.cash?.EUR)}</td>
@@ -896,7 +897,18 @@ function renderDeliveriesTable(deliveries) {
     content.innerHTML = renderRestTable(data.sales);
   }
 }
-
+function displayDate(d) {
+  if (!d) return '';
+  // إذا كانت dd/MMM/yyyy — أعدها كما هي
+  if (/^\d{1,2}\/[A-Za-z]{3}\/\d{4}$/.test(String(d).trim())) return String(d).trim();
+  // إذا كانت ISO → حوّلها
+  const m = String(d).trim().match(/^(\d{4})-(\d{2})-(\d{2})/);
+  if (m) {
+    const months = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
+    return `${parseInt(m[3])}/${months[parseInt(m[2])-1]}/${m[1]}`;
+  }
+  return String(d);
+}
 function renderDebtsTable(sales) {
   // مديونيات السيلز = بذمة السيلز (pendingByCur) لكل عملة
   const rows = sales.filter(s => {
