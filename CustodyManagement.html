@@ -121,20 +121,46 @@
 </div>
 
 <!-- Modal تسوية -->
+<!-- Modal تسوية -->
 <div id="settlementModal" class="modal">
   <div class="modal-box">
-    <div class="modal-title"><span>📝 تسوية العهدة</span><button class="btn-close" onclick="closeSettlementModal()">✖ إغلاق</button></div>
+    <div class="modal-title">
+      <span>📝 تسوية العهدة</span>
+      <button class="btn-close" onclick="closeSettlementModal()">✖ إغلاق</button>
+    </div>
     <input type="hidden" id="setAdvanceId">
     <div class="total-bar" id="setAdvanceInfo"></div>
+
     <div class="filter-row">
       <div class="filter-group"><label>📅 التاريخ</label><input type="date" id="setDate" class="filter-input"></div>
-      <div class="filter-group"><label>💸 بند المصروف</label><input type="text" id="setAccount" class="filter-input" placeholder="وقود / صيانة / إكراميات"></div>
+      <div class="filter-group">
+        <label>💸 بند المصروف</label>
+        <input type="text" id="setAccount" class="filter-input" list="expenseAccountsList" placeholder="اختر من القائمة أو اكتب بنداً جديداً">
+        <datalist id="expenseAccountsList"></datalist>
+      </div>
     </div>
+
     <div class="filter-row">
-      <div class="filter-group"><label>💰 المبلغ (LE)</label><input type="number" step="0.01" id="setAmount" class="filter-input"></div>
-      <div class="filter-group"><label>📄 رقم المستند</label><input type="text" id="setDocNo" class="filter-input"></div>
+      <div class="filter-group">
+        <label>💰 المبلغ (بعملة العهدة)</label>
+        <input type="number" step="0.01" id="setAmount" class="filter-input">
+      </div>
+      <div class="filter-group">
+        <label>💱 العملة</label>
+        <select id="setCurrency" class="filter-select">
+          <option value="USD">USD $</option>
+          <option value="EUR">EUR €</option>
+          <option value="GBP">GBP £</option>
+          <option value="LE">LE</option>
+        </select>
+      </div>
     </div>
-    <div class="filter-group" style="margin-bottom:10px;"><label>📝 ملاحظات</label><input type="text" id="setNotes" class="filter-input"></div>
+
+    <div class="filter-row">
+      <div class="filter-group"><label>📄 رقم المستند</label><input type="text" id="setDocNo" class="filter-input" placeholder="اختياري"></div>
+      <div class="filter-group"><label>📝 ملاحظات</label><input type="text" id="setNotes" class="filter-input"></div>
+    </div>
+
     <button class="btn-view" id="saveSettlementBtn" onclick="saveSettlement()">💾 حفظ التسوية</button>
   </div>
 </div>
@@ -142,14 +168,20 @@
 <!-- Modal رد متبقي -->
 <div id="returnModal" class="modal">
   <div class="modal-box">
-    <div class="modal-title"><span>↩️ رد المتبقي للخزينة</span><button class="btn-close" onclick="closeReturnModal()">✖ إغلاق</button></div>
+    <div class="modal-title">
+      <span>↩️ رد المتبقي للخزينة</span>
+      <button class="btn-close" onclick="closeReturnModal()">✖ إغلاق</button>
+    </div>
     <input type="hidden" id="retAdvanceId">
     <div class="total-bar" id="retAdvanceInfo"></div>
     <div class="filter-row">
       <div class="filter-group"><label>📅 التاريخ</label><input type="date" id="retDate" class="filter-input"></div>
       <div class="filter-group"><label>💰 المبلغ (LE)</label><input type="number" step="0.01" id="retAmount" class="filter-input"></div>
     </div>
-    <button class="btn-view" id="saveReturnBtn" onclick="saveReturn()">💾 حفظ الرد</button>
+    <div style="display:flex;gap:10px;margin-top:12px">
+      <button class="btn-view" id="saveReturnBtn" onclick="saveReturn()" style="background:linear-gradient(135deg,#ea580c,#c2410c)">↩️ رد المتبقي للخزينة</button>
+      <button class="btn-view" id="deductSalaryBtn" onclick="deductFromSalary()" style="background:linear-gradient(135deg,#dc2626,#b91c1c)">💼 خصم من المرتب</button>
+    </div>
   </div>
 </div>
 
@@ -448,14 +480,25 @@ function saveAdvance() {
     }
   });
 }
-function openSettlementModal(advanceId) {
+async function openSettlementModal(advanceId) {
   const adv = allAdvances.find(a => a.advanceId === advanceId);
   if (!adv) return;
   document.getElementById('setAdvanceId').value = advanceId;
   document.getElementById('setAdvanceInfo').innerHTML =
     `العهدة: <b>${safeEscape(adv.advanceId)}</b> | الموظف: <b>${safeEscape(adv.employeeName)}</b> | المتبقي: <b>${(adv.remainingLE||0).toFixed(2)} LE</b>`;
+
+  // ✅ عملة العهدة افتراضياً
+  document.getElementById('setCurrency').value = adv.amountCurrency || 'LE';
   document.getElementById('setDate').value = getTodayISO();
   ['setAccount','setAmount','setDocNo','setNotes'].forEach(id => document.getElementById(id).value = '');
+
+  // ✅ جلب قائمة بنود المصروفات
+  try {
+    const accRes = await jsonp('getExpenseAccountsList', { centerName: currentUser?.centerName || '' });
+    const accounts = accRes.accounts || [];
+    document.getElementById('expenseAccountsList').innerHTML = accounts.map(a => `<option value="${safeEscape(a)}"></option>`).join('');
+  } catch(e) { /* تجاهل */ }
+
   document.getElementById('settlementModal').classList.add('open');
 }
 function closeSettlementModal(){ document.getElementById('settlementModal').classList.remove('open'); }
@@ -463,14 +506,23 @@ function closeSettlementModal(){ document.getElementById('settlementModal').clas
 function saveSettlement() {
   const btn = document.getElementById('saveSettlementBtn');
   const advanceId = document.getElementById('setAdvanceId').value;
-  const amountLE = +document.getElementById('setAmount').value || 0;
+  const originalAmount = +document.getElementById('setAmount').value || 0;
+  const currency = document.getElementById('setCurrency').value || 'LE';
   const account = document.getElementById('setAccount').value.trim();
   const dateISO = document.getElementById('setDate').value;
-  if (!advanceId || !dateISO || !account || amountLE <= 0) { showAlert('⚠️ الحقول مطلوبة'); return; }
+
+  if (!advanceId || !dateISO || !account || originalAmount <= 0) {
+    showAlert('⚠️ الحقول مطلوبة');
+    return;
+  }
   if (btn) { if (btn.disabled) return; btn.disabled=true; btn.textContent='⏳...'; btn.style.opacity='.6'; }
+
   jsonp('addCustodySettlement', {
     centerName: currentUser?.centerName || '',
-    advanceId, dateISO, expenseAccount: account, amountLE,
+    advanceId, dateISO,
+    expenseAccount: account,
+    originalAmount: originalAmount,
+    currency: currency,
     documentNo: document.getElementById('setDocNo').value || '',
     notes: document.getElementById('setNotes').value || '',
     savedBy: currentUser?.name || ''
@@ -482,7 +534,25 @@ function saveSettlement() {
     if (btn) { btn.disabled=false; btn.textContent='💾 حفظ التسوية'; btn.style.opacity=''; }
   });
 }
-
+function deductFromSalary() {
+  const btn = document.getElementById('deductSalaryBtn');
+  const advanceId = document.getElementById('retAdvanceId').value;
+  const dateISO = document.getElementById('retDate').value;
+  if (!advanceId || !dateISO) { showAlert('⚠️ التاريخ مطلوب'); return; }
+  if (!confirm('هل تريد خصم المتبقي من مرتب الموظف؟')) return;
+  if (btn) { if (btn.disabled) return; btn.disabled=true; btn.textContent='⏳...'; btn.style.opacity='.6'; }
+  jsonp('deductCustodyFromSalary', {
+    centerName: currentUser?.centerName || '',
+    advanceId, dateISO, savedBy: currentUser?.name || ''
+  }).then(res => {
+    if (!res?.success) { showAlert(res?.message || 'خطأ'); return; }
+    closeReturnModal();
+    return loadInitialData();
+  }).catch(e => showAlert(e.message)).finally(() => {
+    if (btn) { btn.disabled=false; btn.textContent='💼 خصم من المرتب'; btn.style.opacity=''; }
+  });
+}
+window.deductFromSalary = deductFromSalary;
 function openReturnModal(advanceId) {
   const adv = allAdvances.find(a => a.advanceId === advanceId);
   if (!adv) return;
